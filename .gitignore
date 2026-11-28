@@ -1,0 +1,1 @@
+Set-Content .gitignore -Value "node_modules/", "dist/", "coverage/", ".env", ".env.*", "!.env.example", "*.log", "*.tsbuildinfo", ".DS_Store", ".vscode/", ".idea/", "*.suo", "*.ntvs*", "*.njsproj", "*.sln", "*.sw?", "yarn-error.log*", "yarn-debug.log*", "npm-debug.log*", "pnpm-debug.log*", "lerna-debug.log*" , create-issues.ps1
