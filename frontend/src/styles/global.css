@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #132d62;
+  --color-page: #f2f6ff;
+  --color-primary-start: #2a58b9;
+  --color-primary-end: #0d3a99;
+  --color-pressed: #0051ff;
+  --color-disabled: #afb0b2;
+  --color-danger: #c62828;
+
+  --font-sans: "Montserrat", "Poppins", sans-serif;
+  --font-heading: "Noto Sans", sans-serif;
+  --font-logo: "Quicksand", sans-serif;
+}
+
+body {
+  background: var(--color-page);
+  font-family: var(--font-sans);
+}
