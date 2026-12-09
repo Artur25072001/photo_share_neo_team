@@ -1,12 +1,19 @@
 import { Link, NavLink } from "react-router-dom";
-import Button from "../ui/Button";
+
 
 const isAuth = false;
+const username = "Іванка";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `pb-1 text-sm text-white/80 transition hover:text-white ${
-    isActive ? "border-b border-white text-white" : ""
+  `pb-1 text-sm transition hover:text-white ${
+    isActive ? "border-b border-white text-white" : "text-white/80"
   }`;
+
+const primaryBtn =
+  "flex h-9 items-center justify-center rounded-lg bg-linear-to-r from-primary-start to-primary-end px-4 text-xs font-medium text-white transition hover:brightness-110 active:bg-pressed active:bg-none sm:text-sm";
+
+const outlineBtn =
+  "flex h-9 items-center justify-center rounded-lg border border-white/60 px-4 text-xs font-medium text-white transition hover:bg-white/10 sm:text-sm";
 
 export default function Header() {
   return (
@@ -16,24 +23,36 @@ export default function Header() {
           <Link to="/" className="font-logo text-xl text-white">
             PhotoShare
           </Link>
+
           <nav className="hidden items-center gap-6 sm:flex">
-            <NavLink to="/home" className={navClass}>Світлини</NavLink>
-            <NavLink to="/profile/me" className={navClass}>Мій профіль</NavLink>
-            <NavLink to="/about" className={navClass}>Про нас</NavLink>
+            <NavLink to="/home" className={navClass}>
+              Світлини
+            </NavLink>
+            <NavLink to="/profile/me" className={navClass}>
+              Мій профіль
+            </NavLink>
+            <NavLink to="/about" className={navClass}>
+              Про нас
+            </NavLink>
           </nav>
         </div>
 
         {isAuth ? (
-          <Link to="/upload" className="text-sm text-white">Додати світлину +</Link>
+          <div className="flex items-center gap-3">
+            <Link to="/upload" className={primaryBtn}>
+              Додати світлину +
+            </Link>
+            <Link to="/settings" className="text-sm text-white">
+              {username}
+            </Link>
+          </div>
         ) : (
           <div className="flex gap-2">
-            <Link to="/auth">
-              <Button className="h-9 w-auto text-xs">Увійти</Button>
+            <Link to="/auth?mode=login" className={primaryBtn}>
+              Увійти
             </Link>
-            <Link to="/auth">
-              <Button variant="outline" className="h-9 w-auto border-white/60 text-xs text-white hover:bg-white/10">
-                Зареєструватися
-              </Button>
+            <Link to="/auth?mode=register" className={outlineBtn}>
+              Зареєструватися
             </Link>
           </div>
         )}

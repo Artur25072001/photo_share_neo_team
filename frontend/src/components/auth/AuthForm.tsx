@@ -1,0 +1,139 @@
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import Input from "../ui/Input";
+import Button from "../ui/Button";
+
+type Mode = "login" | "register";
+type Values = { name: string; username: string; email: string; password: string };
+type Errors = Partial<Record<keyof Values, string>>;
+
+function validate(mode: Mode, v: Values): Errors {
+  const errors: Errors = {};
+
+  if (mode === "register") {
+    if (v.name.trim().length < 2) errors.name = "Введіть ім'я (мінімум 2 символи)";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errors.email = "Введіть коректну пошту";
+  }
+  if (!/^[a-zA-Z0-9_.]{3,30}$/.test(v.username)) {
+    errors.username = "3-30 символів: літери, цифри, _ або .";
+  }
+  if (v.password.length < 8) errors.password = "Пароль має містити мінімум 8 символів";
+
+  return errors;
+}
+
+export default function AuthForm({ mode }: { mode: Mode }) {
+  const isRegister = mode === "register";
+  const [values, setValues] = useState<Values>({ name: "", username: "", email: "", password: "" });
+  const [errors, setErrors] = useState<Errors>({});
+  const [serverError, setServerError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  function handleChange(e: ChangeEvent<HTMLInputElement>) {
+    setValues({ ...values, [e.target.name]: e.target.value });
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setServerError("");
+
+    const found = validate(mode, values);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    setLoading(true);
+    try {
+      // TODO (#11): запит до API: POST /api/auth/register або /api/auth/login
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    } catch {
+      setServerError("Не вдалося виконати запит. Спробуйте ще раз.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <h1 className="mb-6 text-center font-heading text-3xl font-bold uppercase text-primary-end">
+        {isRegister ? "Реєстрація" : "Вхід"}
+      </h1>
+
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="mx-auto flex max-w-md flex-col gap-4 rounded-xl bg-[#e9efff] p-6 shadow-lg"
+      >
+        {isRegister && (
+          <Input
+            id="name"
+            name="name"
+            label="Ім'я"
+            placeholder="Введіть Ім'я"
+            value={values.name}
+            onChange={handleChange}
+            error={errors.name}
+          />
+        )}
+        <Input
+          id="username"
+          name="username"
+          label="UserName"
+          placeholder="Введіть UserName"
+          value={values.username}
+          onChange={handleChange}
+          error={errors.username}
+        />
+        {isRegister && (
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            label="Електронна пошта"
+            placeholder="Введіть Пошту"
+            value={values.email}
+            onChange={handleChange}
+            error={errors.email}
+          />
+        )}
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          label="Пароль"
+          placeholder="Введіть Пароль"
+          value={values.password}
+          onChange={handleChange}
+          error={errors.password}
+        />
+
+        {!isRegister && (
+          <button type="button" className="self-start text-xs text-primary-start underline">
+            Забули пароль?
+          </button>
+        )}
+
+        {serverError && <p className="text-sm text-danger">{serverError}</p>}
+
+        <Button type="submit" disabled={loading}>
+          {loading ? "Зачекайте..." : isRegister ? "Зареєструватись" : "Увійти"}
+        </Button>
+
+        {isRegister && (
+          <p className="text-center text-xs text-navy/60">
+            Натискаючи кнопку реєстрації, ви погоджуєтесь з умовами використання сервісу.
+          </p>
+        )}
+
+        <p className="text-center text-sm text-navy">
+          {isRegister ? "Вже є обліковий запис? " : "Немає облікового запису? "}
+          <Link
+            to={isRegister ? "/auth?mode=login" : "/auth?mode=register"}
+            className="text-primary-start underline"
+          >
+            {isRegister ? "Увійти" : "Зареєструватися"}
+          </Link>
+        </p>
+      </form>
+    </div>
+  );
+}
