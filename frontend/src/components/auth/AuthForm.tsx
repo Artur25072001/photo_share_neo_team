@@ -2,6 +2,9 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import Input from "../ui/Input";
 import Button from "../ui/Button";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { ApiError } from "../../api/client";
 
 type Mode = "login" | "register";
 type Values = { name: string; username: string; email: string; password: string };
@@ -28,12 +31,14 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
+  const { login, register } = useAuth();
+  const navigate = useNavigate();
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     setValues({ ...values, [e.target.name]: e.target.value });
   }
 
-  async function handleSubmit(e: FormEvent) {
+    async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setServerError("");
 
@@ -43,10 +48,23 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
     setLoading(true);
     try {
-      // TODO (#11): запит до API: POST /api/auth/register або /api/auth/login
-      await new Promise((resolve) => setTimeout(resolve, 800));
-    } catch {
-      setServerError("Не вдалося виконати запит. Спробуйте ще раз.");
+      if (isRegister) {
+        await register({
+          name: values.name,
+          username: values.username,
+          email: values.email,
+          password: values.password,
+        });
+      } else {
+        await login(values.username, values.password);
+      }
+      navigate("/home");
+    } catch (err) {
+      setServerError(
+        err instanceof ApiError
+          ? err.message
+          : "Не вдалося виконати запит. Спробуйте ще раз."
+      );
     } finally {
       setLoading(false);
     }
