@@ -62,7 +62,7 @@
 
 ## Getting started
 
-Потрібні Git, Node.js 24 LTS та npm 11.
+Потрібні Git, Node.js 22 LTS та npm 11.
 
 ```powershell
 git clone https://github.com/USERNAME/REPOSITORY.git
@@ -75,6 +75,8 @@ cd REPOSITORY
 cd backend
 npm ci
 Copy-Item .env.example .env
+docker compose up -d
+npm run migration:run
 npm run start:dev
 ```
 
@@ -97,9 +99,15 @@ npm run dev
 
 Значення зберігаються у `.env`, який не потрапляє в Git. Кожен новий ключ додається в `.env.example` без значення.
 
-| Змінна | Де      | Опис                                  |
-| ------ | ------- | ------------------------------------- |
-| `PORT` | backend | Порт сервера, за замовчуванням `3000` |
+| Змінна                  | Де      | Опис                                        |
+| ----------------------- | ------- | ------------------------------------------- |
+| `PORT`                  | backend | Порт сервера, за замовчуванням `3000`        |
+| `DATABASE_URL`          | backend | Рядок підключення до PostgreSQL             |
+| `JWT_SECRET`            | backend | Секрет для підпису JWT                      |
+| `JWT_EXPIRES_IN`        | backend | Термін дії JWT, за замовчуванням `7d`       |
+| `CLOUDINARY_CLOUD_NAME` | backend | Назва хмари Cloudinary                      |
+| `CLOUDINARY_API_KEY`    | backend | Ключ доступу Cloudinary                     |
+| `CLOUDINARY_API_SECRET` | backend | Секрет Cloudinary                           |
 
 ## Tests
 
@@ -120,7 +128,7 @@ npm run build
 ## Links
 
 - Застосунок: _буде додано після деплою_
-- Документація API: _буде додано після налаштування Swagger_
+- Документація API (локально): http://localhost:3000/api/docs
 - Дизайн: _посилання на Figma_
 
 ## Git workflow
@@ -140,3 +148,9 @@ npm run build
 | Дата       | Рішення                         | Обґрунтування                           |
 | ---------- | ------------------------------- | --------------------------------------- |
 | 2026-11-28 | Backend використовує ES modules | Типовий формат нового проєкту NestJS 12 |
+| 2026-12-09 | Пароль: 8–128 символів, хоча б одна літера та одна цифра (argon2id) | ТЗ не деталізує політику паролів |
+| 2026-12-09 | Username: 3–20 символів `a-z0-9_`, у нижньому регістрі; email теж у нижньому | ТЗ не деталізує формат username |
+| 2026-12-09 | JWT зберігається у httpOnly-cookie `access_token` (sameSite=lax, 7 днів) | Реалізація вимоги ТЗ про httpOnly cookie |
+| 2026-12-09 | Локальна база — PostgreSQL 18 у Docker, `backend/compose.yaml` | Однакове середовище обох учасників, Neon для продакшену |
+| 2026-12-09 | Звʼязок User 1:N Photo — односторонній (`Photo.owner`), N:M Photo-Tag — двосторонній | Без циклічних ESM-імпортів між entity; деталі в backend/README.md |
+| 2026-12-09 | CI (GitHub Actions) працює на Node.js 22 LTS | Відповідає версії на машинах розробників |

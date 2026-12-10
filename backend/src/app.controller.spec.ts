@@ -15,8 +15,11 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('повертає опис API та посилання на документацію', () => {
+      expect(appController.getApiInfo()).toEqual({
+        message: 'PhotoShare API',
+        docs: '/api/docs',
+      });
     });
   });
 });

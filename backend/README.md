@@ -1,132 +1,102 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# PhotoShare Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+REST API платформи для обміну світлинами: NestJS 12 (ES modules), PostgreSQL + TypeORM, JWT у httpOnly-cookie (argon2), Cloudinary, Swagger.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Вимоги
 
-## Description
+- Node.js 22 LTS та npm 11
+- Docker (для локальної бази PostgreSQL 18)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Встановлення та запуск
 
-## Project setup
-
-```bash
-$ npm install
+```powershell
+cd backend
+npm ci
+Copy-Item .env.example .env    # і заповніть значення, JWT_SECRET обовʼязковий
+docker compose up -d           # PostgreSQL 18 на localhost:5432
+npm run migration:run          # створює таблиці через міграції
+npm run start:dev
 ```
 
-## Compile and run the project
+- API: http://localhost:3000/api
+- Swagger: http://localhost:3000/api/docs
 
-```bash
-# development
-$ npm run start
+## Змінні оточення (.env)
 
-# watch mode
-$ npm run start:dev
+| Змінна                  | Опис                                                                       |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `PORT`                  | порт сервера, за замовчуванням `3000`                                       |
+| `DATABASE_URL`          | рядок підключення, напр. `postgres://photo_share:photo_share@localhost:5432/photo_share` |
+| `JWT_SECRET`            | секрет для підпису JWT (обовʼязковий)                                       |
+| `JWT_EXPIRES_IN`        | термін дії JWT, за замовчуванням `7d`                                       |
+| `CLOUDINARY_CLOUD_NAME` | назва хмари Cloudinary                                                      |
+| `CLOUDINARY_API_KEY`    | ключ доступу Cloudinary                                                     |
+| `CLOUDINARY_API_SECRET` | секрет Cloudinary                                                           |
 
-# production mode
-$ npm run start:prod
+## База даних та міграції
+
+`synchronize` вимкнено — схема змінюється лише міграціями. Міграції лежать у `src/database/migrations`, CLI TypeORM читає зібраний `dist` (npm-скрипти самі виконують `npm run build`).
+
+```powershell
+npm run migration:run     # застосувати всі нові міграції
+npm run migration:revert # відкотити останню міграцію
+npm run migration:show    # статус міграцій
+npm run migration:generate -- src/database/migrations/<Назва>  # згенерувати за entities
 ```
 
-## Run tests
+Міграції перевіряються на порожній базі і локально, і в CI (GitHub Actions піднімає порожній PostgreSQL і робить `migration:run` перед e2e-тестами).
 
-```bash
-# unit tests
-$ npm run test
+Застосовані міграції:
 
-# e2e tests
-$ npm run test:e2e
+- `CreateUsersTable` — таблиця `users` (username, email унікальні) + enum `user_role`;
+- `CreatePhotosAndTags` — `photos` (ownerId → users, CASCADE), `tags` (name унікальний), `photo_tags` (звʼязок N:M).
 
-# test coverage
-$ npm run test:cov
+## API
+
+Усі маршрути починаються з `/api`. Зайві поля у запитах відхиляються з 400 (`ValidationPipe` + `forbidNonWhitelisted`). У відповідях користувача ніколи немає `passwordHash`.
+
+| Метод | Маршрут              | Опис                                                        |
+| ----- | -------------------- | ----------------------------------------------------------- |
+| GET   | `/api`               | опис API                                                     |
+| POST  | `/api/auth/register` | реєстрація: name, username, email, password                  |
+| POST  | `/api/auth/login`    | вхід, ставить httpOnly-cookie `access_token` з JWT           |
+| GET   | `/api/users/me`      | дані поточного користувача (потрібна cookie)                |
+| GET   | `/api/docs`          | Swagger UI                                                   |
+
+## Тестування
+
+```powershell
+npm test          # юніт-тести (без бази: mocks/vi.fn)
+npm run test:e2e  # e2e: потрібні DATABASE_URL та застосовані міграції
+npm run test:cov  # покриття
+npm run lint      # oxlint
 ```
 
-## Deployment
+## Структура
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```text
+src/
+├── app.module.ts         # кореневий модуль: ConfigModule + TypeORM
+├── app.setup.ts          # префікс /api, ValidationPipe, cookies, Swagger
+├── auth/                 # DTO, AuthService/Controller, guards
+├── users/                # entity User, UsersController (/users/me)
+├── photos/               # entities Photo та Tag
+├── transformations/      # побудова URL для трансформацій Cloudinary
+├── cloudinary/           # upload/delete у Cloudinary
+├── database/             # data-source для CLI, списки entities/migrations
+└── common/               # constants, UserResponseDto, декоратори guards
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Рішення (вимоги, яких немає в ТЗ)
 
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- **Пароль**: 8–128 символів, хоча б одна літера та одна цифра; зберігається як argon2id-хеш.
+- **Username**: 3–20 символів, `a-z0-9_`, нормалізується у нижній регістр; email теж у нижньому регістрі.
+- **Перший користувач** отримує роль `admin`, наступні — `user` (модератор призначається адміном пізніше).
+- **JWT**: cookie `access_token` — httpOnly, sameSite=lax, secure у продакшені, термін 7 днів (`JWT_EXPIRES_IN`). Guard перед кожним запитом читає користувача з бази, тому токен забаненого одразу перестає працювати.
+- **Звʼязок User 1:N Photo** — односторонній relation `Photo.owner` (без inverse-властивості у `User`), щоб уникнути циклічних ESM-імпортів між entity-файлами; світлини користувача шукаються через `where: { owner: { id } }`. Звʼязок **Photo N:M Tag** — двосторонній, через таблицю `photo_tags`.
+- **Трансформації Cloudinary** (обрано три):
+  - `thumb` — `w_200,h_200,c_thumb` — квадратні аватари й плитки галереї;
+  - `card` — `w_600,h_450,c_fill,q_auto` — картки у стрічці одного стандартного співвідношення;
+  - `full` — `w_1200,c_limit,q_auto,f_auto` — сторінка світлини: не масштабує вгору й віддає оптимальний формат.
+  Інші трансформації відхиляються з 400 — набір варіантів контрольований. URL будується через `cloudinary.url(publicId, { transformation })`.
+- **Завантаження**: лише зображення, максимум 5 МБ, збереження у папку `photo_share` Cloudinary; видалення — за `publicId`.
