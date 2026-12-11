@@ -91,8 +91,6 @@ export class PhotosService {
     }
   }
 
-  // __CHUNK2__
-
   async findAll(
     query: ListPhotosQueryDto,
     ownerId?: string,
