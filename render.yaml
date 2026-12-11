@@ -1,0 +1,34 @@
+# Render Blueprint: backend PhotoShare як Node-сервіс.
+# Розгортається з кореня репозиторію (Dashboard → New → Blueprint).
+# Змінні з sync: false вводяться вручну в дашборді після першого деплою.
+services:
+  - type: web
+    name: photo-share-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    # міграції idempotentні, тому їх безпечно запускати перед кожним стартом
+    startCommand: npm run migration:run && npm run start:prod
+    healthCheckPath: /api
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render сам надає PORT (за замовчуванням 10000), main.ts читає його
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # список дозволених CORS-адрес через кому (напр. https://photo-share.vercel.app)
+      - key: CORS_ORIGINS
+        sync: false

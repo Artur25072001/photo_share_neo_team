@@ -108,6 +108,7 @@ npm run dev
 | `CLOUDINARY_CLOUD_NAME` | backend | Назва хмари Cloudinary                      |
 | `CLOUDINARY_API_KEY`    | backend | Ключ доступу Cloudinary                     |
 | `CLOUDINARY_API_SECRET` | backend | Секрет Cloudinary                           |
+| `CORS_ORIGINS`          | backend | Необовʼязково: дозволені CORS-адреси через кому |
 
 ## Tests
 
@@ -125,9 +126,45 @@ npm run lint
 npm run build
 ```
 
+## Deployment
+
+Перший варіант застосунку розгортається на безкоштовних тарифах. Конфігурація backend — у [`render.yaml`](render.yaml) (Render Blueprint).
+
+### 1. База даних — Neon
+
+1. Створити проєкт на [neon.tech](https://neon.tech), регіон — близький до користувачів (Frankfurt).
+2. Скопіювати рядок підключення `DATABASE_URL` (з `?sslmode=require`).
+3. Застосувати міграції локально тією ж версією коду:
+
+   ```powershell
+   cd backend
+   $env:DATABASE_URL = "postgres://...neon.tech/..."
+   npm run migration:run
+   ```
+
+### 2. Backend — Render
+
+1. У [Render Dashboard](https://dashboard.render.com) обрати **New → Blueprint** і вказати цей репозиторій — сервіс `photo-share-api` підніметься за `render.yaml`.
+2. У налаштуваннях сервісу заповнити секрети (у репозиторій вони не потрапляють): `DATABASE_URL` (Neon), `JWT_SECRET` (випадковий рядок), ключі Cloudinary, `CORS_ORIGINS` — адресу frontend на Vercel.
+3. Деплой: `npm ci && npm run build`, старт: `npm run migration:run && npm run start:prod`, health check `/api`.
+4. Перевірити: `https://<backend>.onrender.com/api/docs` відкриває Swagger, вхід зберігає cookie.
+
+### 3. Frontend — Vercel
+
+1. [Import Project](https://vercel.com/new) з цього GitHub-репозиторію; **Root Directory** — `frontend`.
+2. Додати rewrite, щоб `/api` ішов на backend і cookie лишався same-origin:
+
+   ```json
+   { "rewrites": [{ "source": "/api/:path*", "destination": "https://<backend>.onrender.com/api/:path*" }] }
+   ```
+
+3. Перевірити вхід через розгорнутий frontend: сесія має зберігатись після оновлення сторінки.
+4. Додати публічні URL цього застосунку в розділ Links нижче.
+
 ## Links
 
-- Застосунок: _буде додано після деплою_
+- Застосунок: _буде додано після деплою (Vercel)_
+- API: _буде додано після деплою (Render)_
 - Документація API (локально): http://localhost:3000/api/docs
 - Дизайн: _посилання на Figma_
 
@@ -154,3 +191,10 @@ npm run build
 | 2026-12-09 | Локальна база — PostgreSQL 18 у Docker, `backend/compose.yaml` | Однакове середовище обох учасників, Neon для продакшену |
 | 2026-12-09 | Звʼязок User 1:N Photo — односторонній (`Photo.owner`), N:M Photo-Tag — двосторонній | Без циклічних ESM-імпортів між entity; деталі в backend/README.md |
 | 2026-12-09 | CI (GitHub Actions) працює на Node.js 22 LTS | Відповідає версії на машинах розробників |
+| 2026-12-11 | Теги: необовʼязкові, до 5 на світлину; букви/цифри/`_`/`-`, 1–50 символів, у нижньому регістрі; існуючі перевикористовуються | ТЗ не деталізує формат тегів; обмеження зберігають унікальність та цілісність |
+| 2026-12-11 | GET-маршрути (стрічка, світлина, коментарі, публічний профіль) публічні; мутації — лише з cookie | Критерій «публічний профіль»; приватність сторінок контролює фронтенд |
+| 2026-12-11 | Пагінація світлин: `?page=N&limit=M` (за замовчуванням 20, максимум 100), сортування від нових до старих | Проста пагінація сторінками достатня для стрічки MVP |
+| 2026-12-11 | Коментарі: редагує лише автор; видаляють лише модератор та адміністратор | Пряма вимога критеріїв тижня 2; маршрути — вкладені для фото, плоскі для правок |
+| 2026-12-11 | PUT /users/me змінює лише name та username; email, role та isActive недоступні | email — логін-ідентифікатор; зайві поля відхиляються з 400 |
+| 2026-12-11 | Адміністратор не може забанити/розбанити себе (400) | Інакше можна втратити останній адмін-доступ до API |
+| 2026-12-11 | CORS вимкнений за замовчуванням; вмикається через `CORS_ORIGINS` | Продакшен-фронтенд звертається same-origin через rewrite `/api` на Vercel; секрети — у налаштуваннях Render/Neon |
