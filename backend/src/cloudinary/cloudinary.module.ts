@@ -1,4 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { CloudinaryService } from './cloudinary.service.js';
 
-@Module({})
+@Global()
+@Module({
+  providers: [CloudinaryService],
+  exports: [CloudinaryService],
+})
 export class CloudinaryModule {}
