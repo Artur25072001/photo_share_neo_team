@@ -10,16 +10,16 @@ export default function Input({ label, error, id, type, ...rest }: InputProps) {
   const isPassword = type === "password";
 
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm text-navy">
+    <div className="flex flex-col">
+      <label htmlFor={id} className="font-poppins text-base leading-[22px] text-navy">
         {label}
       </label>
       <div className="relative">
         <input
           id={id}
           type={isPassword && show ? "text" : type}
-          className={`h-11 w-full rounded-lg border bg-white/60 px-3 text-sm text-navy outline-none
-            placeholder:text-primary-start/70 focus:border-pressed
+          className={`h-12 w-full rounded-lg border bg-transparent px-3 font-poppins text-base text-navy outline-none
+            placeholder:text-primary-start/80 focus:border-pressed
             ${isPassword ? "pr-11" : ""}
             ${error ? "border-danger" : "border-primary-end"}`}
           {...rest}
@@ -48,7 +48,7 @@ export default function Input({ label, error, id, type, ...rest }: InputProps) {
           </button>
         )}
       </div>
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && <span className="mt-1 text-xs text-danger">{error}</span>}
     </div>
   );
 }
