@@ -20,7 +20,7 @@ export default function Header() {
 
   const links = (
     <>
-      <NavLink to="/home" className={navClass} onClick={close}>
+      <NavLink to={user ? "/home" : "/"} end className={navClass} onClick={close}>
         Світлини
       </NavLink>
       <NavLink to={profilePath} className={navClass} onClick={close}>

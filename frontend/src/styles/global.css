@@ -13,9 +13,14 @@
   --font-heading: "Noto Sans", sans-serif;
   --font-logo: "Quicksand", sans-serif;
   --font-poppins: "Poppins", sans-serif;
+
+  --breakpoint-mobile: 375px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-desktop: 1440px;
 }
 
 body {
+  margin: 0;
   background: var(--color-page);
   font-family: var(--font-sans);
 }

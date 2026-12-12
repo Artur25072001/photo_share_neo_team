@@ -17,6 +17,8 @@ export interface User {
   avatarUrl?: string;
 }
 
+export type LoginCredentials = Record<string, string>;
+
 interface RegisterData {
   name: string;
   username: string;
@@ -27,7 +29,7 @@ interface RegisterData {
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
 }
 
@@ -59,22 +61,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
 
-  async function login(username: string, password: string) {
+  async function login(credentials: LoginCredentials) {
     if (MOCK) {
       setUser(mockUser);
       return;
     }
-    await api.post("/auth/login", { username, password });
+    await api.post("/auth/login", credentials);
     setUser(await api.get<User>("/users/me"));
   }
 
+  // Після реєстрації користувача не логінимо: він переходить на форму входу
   async function register(data: RegisterData) {
-    if (MOCK) {
-      setUser(mockUser);
-      return;
-    }
+    if (MOCK) return;
     await api.post("/auth/register", data);
-    await login(data.username, data.password);
   }
 
   return (

@@ -1,8 +1,9 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import AuthForm from "../components/auth/AuthForm";
+import { useAuth } from "../context/AuthContext";
+import { useFitScale, useMediaQuery } from "../hooks/useFitScale";
 import cloudsImg from "../assets/auth-clouds.jpg";
 import logoDark from "../assets/logo-dark.png";
-import { useFitScale, useMediaQuery } from "../hooks/useFitScale";
 
 // Одна сцена для входа и регистрации: логотип и фото всегда одного размера
 const STAGE_W = 1440;
@@ -11,12 +12,16 @@ const STAGE_H = 880;
 const PHOTO_TOP = 170;
 
 export default function AuthPage() {
+  const { user } = useAuth();
   const [params] = useSearchParams();
   const mode = params.get("mode") === "login" ? "login" : "register";
   const isLogin = mode === "login";
 
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const scale = useFitScale(STAGE_W, STAGE_H);
+
+  // Якщо користувач уже увійшов, на сторінку авторизації його не пускаємо
+  if (user) return <Navigate to="/home" replace />;
 
   // Мобільна та планшетна версія: звичайна колонка
   if (!isDesktop) {

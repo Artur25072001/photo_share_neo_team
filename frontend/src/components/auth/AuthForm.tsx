@@ -4,28 +4,45 @@ import Input from "../ui/Input";
 import Button from "../ui/Button";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
+import ErrorMessage from "../ui/ErrorMessage";
 
 type Mode = "login" | "register";
 type Values = { name: string; username: string; email: string; password: string };
 type Errors = Partial<Record<keyof Values, string>>;
+
+// За яким полем бекенд приймає вхід. Звір з docs/API.md: "email" або "username"
+const LOGIN_BY = "email" as "email" | "username";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[a-zA-Z0-9_.]{3,30}$/;
 
 function validate(mode: Mode, v: Values): Errors {
   const errors: Errors = {};
 
   if (mode === "register") {
     if (v.name.trim().length < 2) errors.name = "Введіть ім'я (мінімум 2 символи)";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errors.email = "Введіть коректну пошту";
+    if (!USERNAME_RE.test(v.username)) {
+      errors.username = "3-30 символів: літери, цифри, _ або .";
+    }
+    if (!EMAIL_RE.test(v.email)) errors.email = "Введіть коректну пошту";
+    if (v.password.length < 8) errors.password = "Пароль має містити мінімум 8 символів";
+    return errors;
   }
-  if (!/^[a-zA-Z0-9_.]{3,30}$/.test(v.username)) {
+
+  if (LOGIN_BY === "email") {
+    if (!EMAIL_RE.test(v.email)) errors.email = "Введіть коректну пошту";
+  } else if (!USERNAME_RE.test(v.username)) {
     errors.username = "3-30 символів: літери, цифри, _ або .";
   }
-  if (v.password.length < 8) errors.password = "Пароль має містити мінімум 8 символів";
+  if (v.password.length === 0) errors.password = "Введіть пароль";
 
   return errors;
 }
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const isRegister = mode === "register";
+  const showUsername = isRegister || LOGIN_BY === "username";
+  const showEmail = isRegister || LOGIN_BY === "email";
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
@@ -60,9 +77,10 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           email: values.email,
           password: values.password,
         });
-      } else {
-        await login(values.username, values.password);
+        navigate("/auth?mode=login");
+        return;
       }
+      await login({ [LOGIN_BY]: values[LOGIN_BY], password: values.password });
       navigate("/home");
     } catch (err) {
       setServerError(
@@ -105,17 +123,19 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             />
           )}
 
-          <Input
-            id="username"
-            name="username"
-            label="UserName"
-            placeholder="Введіть UserName"
-            value={values.username}
-            onChange={handleChange}
-            error={errors.username}
-          />
+          {showUsername && (
+            <Input
+              id="username"
+              name="username"
+              label="UserName"
+              placeholder="Введіть UserName"
+              value={values.username}
+              onChange={handleChange}
+              error={errors.username}
+            />
+          )}
 
-          {isRegister && (
+          {showEmail && (
             <Input
               id="email"
               name="email"
@@ -149,8 +169,11 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           </button>
         )}
 
-        {serverError && <p className="mt-3 text-sm text-danger">{serverError}</p>}
-
+        {serverError && (
+          <div className="mt-3">
+            <ErrorMessage message={serverError} />
+          </div>
+        )}
         <div className={`mt-4 ${isRegister ? "lg:mt-5" : "lg:mt-[33px]"}`}>
           <Button type="submit" disabled={loading}>
             {loading ? "Зачекайте..." : isRegister ? "Зареєструватись" : "Увійти"}
