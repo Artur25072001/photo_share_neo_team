@@ -5,13 +5,13 @@ import Button from "../ui/Button";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
 import ErrorMessage from "../ui/ErrorMessage";
+import { LOGIN_BY } from "../../config/auth";
 
 type Mode = "login" | "register";
 type Values = { name: string; username: string; email: string; password: string };
 type Errors = Partial<Record<keyof Values, string>>;
 
-// За яким полем бекенд приймає вхід. Звір з docs/API.md: "email" або "username"
-const LOGIN_BY = "email" as "email" | "username";
+
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_RE = /^[a-zA-Z0-9_.]{3,30}$/;
@@ -103,13 +103,14 @@ export default function AuthForm({ mode }: { mode: Mode }) {
         {isRegister ? "Реєстрація" : "Вхід"}
       </h1>
 
-      <form
+            <form
         onSubmit={handleSubmit}
         noValidate
-        className={`mx-auto flex w-full max-w-md flex-col rounded-lg bg-[#e9efff] px-6 py-6 shadow-lg lg:max-w-none ${
+        className={`mx-auto flex w-full max-w-md flex-col rounded-lg bg-[#e9efff] px-6 py-6 shadow-[0px_4px_20px_0px_#697A9E80] backdrop-blur-[40px] lg:max-w-none ${
           isRegister ? "" : "lg:py-1.5"
         }`}
       >
+      
         <div className={`flex flex-col gap-4 ${isRegister ? "" : "lg:gap-6"}`}>
           {isRegister && (
             <Input

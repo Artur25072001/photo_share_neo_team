@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "../api/client";
+import { LOGIN_BY } from "../config/auth";
 
 export interface User {
   id: number | string;
@@ -17,7 +18,11 @@ export interface User {
   avatarUrl?: string;
 }
 
-export type LoginCredentials = Record<string, string>;
+export interface LoginCredentials {
+  email?: string;
+  username?: string;
+  password: string;
+}
 
 interface RegisterData {
   name: string;
@@ -31,6 +36,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
@@ -70,14 +76,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api.get<User>("/users/me"));
   }
 
-  // Після реєстрації користувача не логінимо: він переходить на форму входу
   async function register(data: RegisterData) {
-    if (MOCK) return;
+    if (MOCK) {
+      setUser(mockUser);
+      return;
+    }
     await api.post("/auth/register", data);
+    await login({ [LOGIN_BY]: data[LOGIN_BY], password: data.password });
+  }
+
+  async function logout() {
+    if (!MOCK) {
+      try {
+        // Вихід входить у MVP2 бекенду; якщо ендпоінта ще нема, просто очищаємо стан
+        await api.post("/auth/logout");
+      } catch {
+        // ігноруємо помилку
+      }
+    }
+    setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
