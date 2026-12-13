@@ -1,5 +1,6 @@
 import { api } from "./client";
 import type { Photo } from "../components/common/PhotoCard";
+import type { User } from "../context/AuthContext";
 import { mockPhotos } from "../mocks/photos";
 import type { PhotoPageResult } from "./photos";
 
@@ -10,6 +11,17 @@ export interface Profile {
   avatarUrl?: string;
   role: "user" | "moderator" | "admin";
   createdAt: string;
+}
+
+export interface ProfileUpdate {
+  name: string;
+  username: string;
+  email: string;
+  phone: string;
+  birthday: string;
+  bio: string;
+  password?: string;
+  avatarFile?: File | null;
 }
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
@@ -68,4 +80,35 @@ export async function deletePhoto(id: number): Promise<void> {
     return;
   }
   await api.delete(`/photos/${id}`);
+}
+
+export async function updateMyProfile(current: User, data: ProfileUpdate): Promise<User> {
+  if (MOCK) {
+    await wait(500);
+    return {
+      ...current,
+      name: data.name,
+      username: data.username,
+      email: data.email,
+      phone: data.phone,
+      birthday: data.birthday,
+      bio: data.bio,
+      avatarUrl: data.avatarFile ? URL.createObjectURL(data.avatarFile) : current.avatarUrl,
+    };
+  }
+
+  const payload: Record<string, string> = {
+    name: data.name,
+    username: data.username,
+    email: data.email,
+    phone: data.phone,
+    birthday: data.birthday,
+    bio: data.bio,
+  };
+  if (data.password) payload.password = data.password;
+
+  // Поля запиту звір із docs/API.md (PUT /api/users/me, issue #21).
+  // Завантаження аватара: уточни в бекендера, як воно передається.
+  await api.put("/users/me", payload);
+  return api.get<User>("/users/me");
 }

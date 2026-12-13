@@ -16,6 +16,10 @@ export interface User {
   email: string;
   role: "user" | "moderator" | "admin";
   avatarUrl?: string;
+  phone?: string;
+  birthday?: string;
+  bio?: string;
+  createdAt?: string;
 }
 
 export interface LoginCredentials {
@@ -37,6 +41,7 @@ interface AuthContextValue {
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
+  updateUser: (user: User) => void;
 }
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
@@ -46,6 +51,10 @@ const mockUser: User = {
   username: "ivanka",
   email: "ivanka@example.com",
   role: "user",
+  phone: "",
+  birthday: "",
+  bio: "Приєднуйся до мене у візуальні подорожі емоцій, історій та натхнення.",
+  createdAt: "2025-03-25T10:00:00.000Z",
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -97,8 +106,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }
 
+  function updateUser(next: User) {
+    setUser(next);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
