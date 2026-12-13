@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "../components/layout/Layout";
+import ProtectedRoute from "../components/common/ProtectedRoute";
 import WelcomePage from "../pages/WelcomePage";
 import AuthPage from "../pages/AuthPage";
 import HomePage from "../pages/HomePage";
@@ -9,6 +10,8 @@ import ProfilePage from "../pages/ProfilePage";
 import SettingsPage from "../pages/SettingsPage";
 import SearchPage from "../pages/SearchPage";
 import AdminPage from "../pages/AdminPage";
+import AboutPage from "../pages/AboutPage";
+import NotFoundPage from "../pages/NotFoundPage";
 
 export const router = createBrowserRouter([
   { path: "/auth", element: <AuthPage /> },
@@ -16,13 +19,20 @@ export const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { path: "/", element: <WelcomePage /> },
-      { path: "/home", element: <HomePage /> },
-      { path: "/photo/:id", element: <PhotoPage /> },
-      { path: "/upload", element: <UploadPage /> },
+      { path: "/about", element: <AboutPage /> },
       { path: "/profile/:username", element: <ProfilePage /> },
-      { path: "/settings", element: <SettingsPage /> },
-      { path: "/search", element: <SearchPage /> },
-      { path: "/admin", element: <AdminPage /> },
+      { path: "/photo/:id", element: <PhotoPage /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: "/home", element: <HomePage /> },
+          { path: "/upload", element: <UploadPage /> },
+          { path: "/settings", element: <SettingsPage /> },
+          { path: "/search", element: <SearchPage /> },
+          { path: "/admin", element: <AdminPage /> },
+        ],
+      },
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ]);
