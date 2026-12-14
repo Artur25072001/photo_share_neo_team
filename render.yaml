@@ -8,7 +8,9 @@ services:
     plan: free
     region: frankfurt
     rootDir: backend
-    buildCommand: npm ci && npm run build
+    # --include=dev: NODE_ENV=production змушує npm пропускати devDependencies,
+    # але збиранню потрібен @nestjs/cli (команда nest)
+    buildCommand: npm ci --include=dev && npm run build
     # міграції idempotentні, тому їх безпечно запускати перед кожним стартом
     startCommand: npm run migration:run && npm run start:prod
     healthCheckPath: /api
@@ -16,6 +18,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # фіксуємо версію Node — середовище розробників і CI (README: Node 22 LTS)
+      - key: NODE_VERSION
+        value: "22"
       # Render сам надає PORT (за замовчуванням 10000), main.ts читає його
       - key: DATABASE_URL
         sync: false
