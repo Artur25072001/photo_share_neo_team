@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { makeUser } from '../common/testing/make-user.js';
+import { UserRole } from '../users/user.entity.js';
 import { PhotosController } from './photos.controller.js';
 import type { CreatePhotoRequestDto } from './dto/create-photo-request.dto.js';
 import type { ListPhotosQueryDto } from './dto/list-photos-query.dto.js';
@@ -44,7 +45,21 @@ describe('PhotosController', () => {
 
     await controller.findAll(query);
 
-    expect(photosService.findAll).toHaveBeenCalledWith(query);
+    expect(photosService.findAll).toHaveBeenCalledWith(
+      query,
+      undefined,
+      undefined,
+    );
+  });
+
+  it('GET список передає автора для фільтру за автором', async () => {
+    const { controller, photosService } = makeController();
+    const query: ListPhotosQueryDto = { author: 'lenkadid' };
+    const actor = makeUser({ role: UserRole.Moderator });
+
+    await controller.findAll(query, actor);
+
+    expect(photosService.findAll).toHaveBeenCalledWith(query, undefined, actor);
   });
 
   it('GET :id делегує сервісу', async () => {

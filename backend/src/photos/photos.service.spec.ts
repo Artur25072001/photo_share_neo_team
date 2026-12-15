@@ -32,13 +32,26 @@ function makePhoto(overrides: Partial<Photo> = {}): Photo {
 
 const TRANSFORMATION_NAMES = ['thumb', 'card', 'full'] as const;
 
+function makeQueryBuilder() {
+  return {
+    leftJoinAndSelect: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
+    take: vi.fn().mockReturnThis(),
+    skip: vi.fn().mockReturnThis(),
+    getManyAndCount: vi.fn(),
+  };
+}
+
 function makeService() {
+  const queryBuilder = makeQueryBuilder();
   const photosRepository = {
     create: vi.fn((entity: Photo) => entity),
     save: vi.fn(),
     findOne: vi.fn(),
-    findAndCount: vi.fn(),
     delete: vi.fn(),
+    createQueryBuilder: vi.fn(() => queryBuilder),
   };
   const tagsRepository = {
     findBy: vi.fn(),
@@ -46,6 +59,7 @@ function makeService() {
     create: vi.fn((entity: { name: string }) => entity),
     save: vi.fn(),
   };
+  const usersRepository = { findOneBy: vi.fn() };
   const cloudinaryService = {
     upload: vi.fn(),
     delete: vi.fn(),
@@ -60,6 +74,7 @@ function makeService() {
   const service = new PhotosService(
     photosRepository as never,
     tagsRepository as never,
+    usersRepository as never,
     cloudinaryService as never,
     transformationsService as never,
   );
@@ -68,6 +83,8 @@ function makeService() {
     photosRepository,
     tagsRepository,
     cloudinaryService,
+    usersRepository,
+    queryBuilder,
   };
 }
 
@@ -195,45 +212,140 @@ describe('PhotosService', () => {
 
   describe('findAll (GET /api/photos)', () => {
     it('сортує від нових до старих, повертає метадані пагінації', async () => {
-      const { service, photosRepository } = makeService();
+      const { service, queryBuilder } = makeService();
       const photoOld = makePhoto({ id: 'old' });
       const photoNew = makePhoto({ id: 'new' });
-      photosRepository.findAndCount.mockResolvedValue([[photoNew, photoOld], 11]);
+      queryBuilder.getManyAndCount.mockResolvedValue([[photoNew, photoOld], 11]);
 
       const result = await service.findAll({ page: 2, limit: 5 });
 
-      expect(photosRepository.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({
-          order: { createdAt: 'DESC' },
-          take: 5,
-          skip: 5,
-        }),
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'photo.createdAt',
+        'DESC',
       );
+      expect(queryBuilder.take).toHaveBeenCalledWith(5);
+      expect(queryBuilder.skip).toHaveBeenCalledWith(5);
       expect(result.items).toHaveLength(2);
       expect(result.meta).toEqual({ page: 2, limit: 5, total: 11, totalPages: 3 });
     });
 
     it('за замовчуванням — перша сторінка по 20 світлин', async () => {
-      const { service, photosRepository } = makeService();
-      photosRepository.findAndCount.mockResolvedValue([[], 0]);
+      const { service, queryBuilder } = makeService();
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
       const result = await service.findAll({});
 
-      expect(photosRepository.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 20, skip: 0 }),
-      );
+      expect(queryBuilder.take).toHaveBeenCalledWith(20);
+      expect(queryBuilder.skip).toHaveBeenCalledWith(0);
       expect(result.meta.totalPages).toBe(0);
     });
 
     it('фільтрує за власником для галереї профілю', async () => {
-      const { service, photosRepository } = makeService();
-      photosRepository.findAndCount.mockResolvedValue([[], 0]);
+      const { service, queryBuilder } = makeService();
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll({}, OWNER_ID);
 
-      expect(photosRepository.findAndCount).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { owner: { id: OWNER_ID } } }),
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'owner.id = :ownerId',
+        { ownerId: OWNER_ID },
       );
+    });
+
+    it('search шукає за описом і тегами, символи-шаблони екрануються', async () => {
+      const { service, usersRepository, queryBuilder } = makeService();
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll({ search: 'море 100%_' });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('photo.description ILIKE'),
+        { searchPattern: '%море 100\\%\\_%' },
+      );
+      expect(usersRepository.findOneBy).not.toHaveBeenCalled();
+    });
+
+    it('tag фільтрує за точною назвою тегу в нижньому регістрі', async () => {
+      const { service, queryBuilder } = makeService();
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll({ tag: '  Літо ' });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('tag.name = :tag', {
+        tag: 'літо',
+      });
+    });
+
+    it('sort=rating і order=asc сортують за середнім рейтингом', async () => {
+      const { service, queryBuilder } = makeService();
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll({ sort: 'rating', order: 'asc' });
+
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'photo.ratingAvg',
+        'ASC',
+      );
+    });
+  });
+
+  describe('findAll: фільтр за автором (лише moderator/admin)', () => {
+    it('анонімний запит з author — 403, до бази не йде', async () => {
+      const { service, usersRepository, queryBuilder } = makeService();
+
+      await expect(service.findAll({ author: 'lenkadid' })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersRepository.findOneBy).not.toHaveBeenCalled();
+      expect(queryBuilder.getManyAndCount).not.toHaveBeenCalled();
+    });
+
+    it('звичайний користувач з author — 403', async () => {
+      const { service } = makeService();
+
+      await expect(
+        service.findAll(
+          { author: 'lenkadid' },
+          undefined,
+          makeUser({ role: UserRole.User }),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('модератор фільтрує за username автора', async () => {
+      const { service, usersRepository, queryBuilder } = makeService();
+      const authorUser = makeUser({ id: OWNER_ID });
+      usersRepository.findOneBy.mockResolvedValue(authorUser);
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll(
+        { author: 'LenkaDid' },
+        undefined,
+        makeUser({ role: UserRole.Moderator }),
+      );
+
+      expect(usersRepository.findOneBy).toHaveBeenCalledWith({
+        username: 'lenkadid',
+      });
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        'owner.id = :authorId',
+        { authorId: authorUser.id },
+      );
+      expect(queryBuilder.getManyAndCount).toHaveBeenCalled();
+    });
+
+    it('невідомий автор — 404', async () => {
+      const { service, usersRepository, queryBuilder } = makeService();
+      usersRepository.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.findAll(
+          { author: 'nobody' },
+          undefined,
+          makeUser({ role: UserRole.Admin }),
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(queryBuilder.getManyAndCount).not.toHaveBeenCalled();
     });
   });
 

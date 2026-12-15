@@ -38,6 +38,14 @@ export class Photo {
   })
   tags: Tag[];
 
+  /** Середній рейтинг світлини (0 — ще без оцінок). Оновлюється транзакційно. */
+  @Column({ type: 'double precision', default: 0 })
+  ratingAvg?: number;
+
+  /** Кількість оцінок світлини. */
+  @Column({ type: 'int', default: 0 })
+  ratingCount?: number;
+
   @CreateDateColumn()
   createdAt: Date;
 
