@@ -1,91 +1,32 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import Input from "../components/ui/Input";
 import Button from "../components/ui/Button";
 import Loader from "../components/ui/Loader";
 import ErrorMessage from "../components/ui/ErrorMessage";
 import TagInput, { MAX_TAGS } from "../components/photo/TagInput";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
-import {
-  createPhoto,
-  fetchPhoto,
-  updatePhoto,
-  type PhotoFilter,
-  type PhotoInput,
-} from "../api/photos";
+import { createPhoto, fetchPhoto, updatePhoto } from "../api/photos";
 
-const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
-const MAX_MB = 10;
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_MB = 5; // ліміт бекенду
+const MAX_DESCRIPTION = 1000;
 
-const FILTERS: { value: PhotoFilter; label: string; css: string }[] = [
-  { value: "normal", label: "Normal", css: "none" },
-  { value: "fade", label: "Fade", css: "contrast(0.85) saturate(0.8) brightness(1.05)" },
-  {
-    value: "fade-warm",
-    label: "Fade warm",
-    css: "contrast(0.85) saturate(0.85) sepia(0.35) brightness(1.05)",
-  },
-  {
-    value: "fade-cool",
-    label: "Fade cool",
-    css: "contrast(0.85) saturate(0.85) hue-rotate(15deg) brightness(1.05)",
-  },
-];
-
-type Errors = Partial<Record<"file" | "title" | "description" | "tags" | "location", string>>;
-
-function Slider({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm text-primary-end">
-      <span className="flex justify-between">
-        {label}
-        <span className="text-navy/70">{value}</span>
-      </span>
-      <input
-        type="range"
-        min={-100}
-        max={100}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary-end"
-      />
-      <span className="flex justify-between text-xs text-navy/60">
-        <span>-100</span>
-        <span>0</span>
-        <span>100</span>
-      </span>
-    </label>
-  );
-}
+type Errors = Partial<Record<"file" | "description" | "tags", string>>;
 
 export default function UploadPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const editId = Number(params.get("photo")) || null;
+  const editId = params.get("photo");
   const isEdit = editId !== null;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [existingImage, setExistingImage] = useState<string | undefined>(undefined);
-  const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [location, setLocation] = useState("");
-  const [resize, setResize] = useState(0);
-  const [scale, setScale] = useState(0);
-  const [filter, setFilter] = useState<PhotoFilter>("normal");
 
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState("");
@@ -94,7 +35,6 @@ export default function UploadPage() {
   const [loadError, setLoadError] = useState("");
 
   const previewSrc = previewUrl ?? existingImage;
-  const filterCss = FILTERS.find((f) => f.value === filter)?.css ?? "none";
 
   // Звільняємо тимчасове посилання на файл
   useEffect(() => {
@@ -113,11 +53,9 @@ export default function UploadPage() {
     fetchPhoto(editId)
       .then((photo) => {
         if (ignore) return;
-        setTitle(photo.title);
-        setDescription(photo.description);
-        setTags(photo.tags);
-        setLocation(photo.location ?? "");
-        setExistingImage(photo.imageUrl);
+        setDescription(photo.description ?? "");
+        setTags(photo.tags.map((t) => t.name));
+        setExistingImage(photo.urls.full);
       })
       .catch((err) => {
         if (!ignore) {
@@ -138,7 +76,7 @@ export default function UploadPage() {
     if (!picked) return;
 
     if (!ACCEPTED.includes(picked.type)) {
-      setErrors((prev) => ({ ...prev, file: "Підтримуються лише JPG, PNG та WebP" }));
+      setErrors((prev) => ({ ...prev, file: "Підтримуються лише JPG, PNG, WebP та GIF" }));
       return;
     }
     if (picked.size > MAX_MB * 1024 * 1024) {
@@ -153,12 +91,11 @@ export default function UploadPage() {
   function validate(): Errors {
     const found: Errors = {};
     if (!isEdit && !file) found.file = "Оберіть зображення";
-    if (title.trim().length < 2) found.title = "Введіть заголовок (мінімум 2 символи)";
-    if (title.length > 100) found.title = "Максимум 100 символів";
     if (!description.trim()) found.description = "Додайте опис світлини";
-    if (description.length > 500) found.description = "Максимум 500 символів";
+    if (description.length > MAX_DESCRIPTION) {
+      found.description = `Максимум ${MAX_DESCRIPTION} символів`;
+    }
     if (tags.length > MAX_TAGS) found.tags = `Максимум ${MAX_TAGS} тегів`;
-    if (location.length > 100) found.location = "Максимум 100 символів";
     return found;
   }
 
@@ -171,19 +108,12 @@ export default function UploadPage() {
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const input: PhotoInput = {
-      title: title.trim(),
-      description: description.trim(),
-      tags,
-      location: location.trim(),
-      transformation: { resize, scale, filter },
-      file,
-    };
-
     setLoading(true);
     try {
       const result =
-        editId !== null ? await updatePhoto(editId, input) : await createPhoto(user, input);
+        editId !== null
+          ? await updatePhoto(editId, description.trim())
+          : await createPhoto(user, { description: description.trim(), tags, file });
       navigate(`/photo/${result.id}`);
     } catch (err) {
       setServerError(
@@ -221,26 +151,18 @@ export default function UploadPage() {
       </div>
 
       <h1 className="py-6 font-heading text-2xl font-bold uppercase text-navy md:text-3xl">
-        {isEdit ? "Редагування фото" : "Завантаження та редагування фото"}
+        {isEdit ? "Редагування фото" : "Завантаження фото"}
       </h1>
 
       <form onSubmit={handleSubmit} noValidate className="grid gap-8 lg:grid-cols-2 lg:gap-10">
         <div>
           <div className="relative aspect-[7/6] overflow-hidden rounded-lg bg-primary-start/10">
             {previewSrc ? (
-              <div className="flex h-full w-full items-center justify-center">
-                <img
-                  src={previewSrc}
-                  alt="Попередній перегляд"
-                  className="object-cover"
-                  style={{
-                    width: `${100 + resize * 0.4}%`,
-                    height: `${100 + resize * 0.4}%`,
-                    transform: `scale(${1 + scale / 200})`,
-                    filter: filterCss,
-                  }}
-                />
-              </div>
+              <img
+                src={previewSrc}
+                alt="Попередній перегляд"
+                className="h-full w-full object-cover"
+              />
             ) : (
               <button
                 type="button"
@@ -248,7 +170,7 @@ export default function UploadPage() {
                 className="flex h-full w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-primary-start/50 text-primary-end hover:bg-primary-start/10"
               >
                 <span className="text-lg font-semibold">Оберіть зображення</span>
-                <span className="text-xs text-navy/60">JPG, PNG або WebP, до {MAX_MB} МБ</span>
+                <span className="text-xs text-navy/60">JPG, PNG, WebP або GIF, до {MAX_MB} МБ</span>
               </button>
             )}
           </div>
@@ -273,22 +195,13 @@ export default function UploadPage() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <Input
-            id="title"
-            label="Заголовок зображення"
-            placeholder="Введіть заголовок"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            error={errors.title}
-          />
-
           <div className="flex flex-col gap-1">
             <label htmlFor="description" className="text-base leading-[22px] text-navy">
               Опис фото
             </label>
             <textarea
               id="description"
-              rows={3}
+              rows={5}
               placeholder="Опис фото..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -298,54 +211,30 @@ export default function UploadPage() {
             />
             <div className="flex justify-between text-xs">
               <span className="text-danger">{errors.description}</span>
-              <span className="text-navy/60">{description.length}/500</span>
+              <span className="text-navy/60">
+                {description.length}/{MAX_DESCRIPTION}
+              </span>
             </div>
           </div>
 
-          <TagInput value={tags} onChange={setTags} error={errors.tags} />
-
-          <Input
-            id="location"
-            label="Локація"
-            placeholder="Додати локацію"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            error={errors.location}
-          />
-
-          <div className="grid gap-6 rounded-lg border border-primary-start/40 bg-[#e9efff] p-4 sm:grid-cols-2">
-            <Slider label="Змінити розмір" value={resize} onChange={setResize} />
-            <Slider label="Масштабувати" value={scale} onChange={setScale} />
-          </div>
-
-          <div className="rounded-lg border border-primary-start/40 bg-[#e9efff] p-4">
-            <p className="mb-3 font-heading text-lg text-primary-end">Фільтри</p>
-            <div className="grid grid-cols-4 gap-3">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  onClick={() => setFilter(f.value)}
-                  aria-pressed={filter === f.value}
-                  className={`flex flex-col items-center gap-1 rounded-lg p-1 text-xs text-primary-end ${
-                    filter === f.value ? "bg-primary-start/20 ring-2 ring-primary-end" : ""
-                  }`}
-                >
-                  {previewSrc ? (
-                    <img
-                      src={previewSrc}
-                      alt=""
-                      className="aspect-square w-full rounded-md object-cover"
-                      style={{ filter: f.css }}
-                    />
-                  ) : (
-                    <span className="aspect-square w-full rounded-md bg-primary-start/20" />
-                  )}
-                  {f.label}
-                </button>
-              ))}
+          {isEdit ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-base leading-[22px] text-navy">Теги</span>
+              <div className="flex min-h-12 flex-wrap items-center gap-2 rounded-lg border border-primary-start/40 px-3 py-2">
+                {tags.length === 0 && <span className="text-sm text-navy/60">Без тегів</span>}
+                {tags.map((tag) => (
+                  <span key={tag} className="rounded-full bg-navy/70 px-3 py-1 text-xs text-white">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+              <span className="text-xs text-navy/60">
+                Теги та зображення після публікації змінити не можна
+              </span>
             </div>
-          </div>
+          ) : (
+            <TagInput value={tags} onChange={setTags} error={errors.tags} />
+          )}
 
           {serverError && <ErrorMessage message={serverError} />}
 

@@ -1,43 +1,50 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Comments from "../components/photo/Comments";
-import StarRating from "../components/common/StarRating";
+import Avatar from "../components/common/Avatar";
 import Loader from "../components/ui/Loader";
 import ErrorMessage from "../components/ui/ErrorMessage";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
-import { fetchPhoto, type PhotoDetails } from "../api/photos";
+import { fetchPhoto } from "../api/photos";
+import type { Photo } from "../api/types";
+
+function formatDateTime(iso: string) {
+  return new Date(iso)
+    .toLocaleString("uk-UA", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    .replace(",", "");
+}
 
 export default function PhotoPage() {
-  const { id } = useParams();
-  const photoId = Number(id);
+  const { id = "" } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [photo, setPhoto] = useState<PhotoDetails | null>(null);
+  const [photo, setPhoto] = useState<Photo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    if (!Number.isInteger(photoId) || photoId <= 0) {
-      setNotFound(true);
-      setLoading(false);
-      return;
-    }
-
     let ignore = false;
     setLoading(true);
     setError("");
     setNotFound(false);
 
-    fetchPhoto(photoId)
+    fetchPhoto(id)
       .then((result) => {
         if (!ignore) setPhoto(result);
       })
       .catch((err) => {
         if (ignore) return;
-        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        // 400 приходить, коли id має неправильний формат
+        if (err instanceof ApiError && (err.status === 404 || err.status === 400)) setNotFound(true);
         else setError(err instanceof ApiError ? err.message : "Не вдалося завантажити світлину.");
       })
       .finally(() => {
@@ -47,7 +54,7 @@ export default function PhotoPage() {
     return () => {
       ignore = true;
     };
-  }, [photoId]);
+  }, [id]);
 
   if (loading) return <Loader />;
 
@@ -70,8 +77,7 @@ export default function PhotoPage() {
     );
   }
 
-  const canEdit =
-    !!user && (user.username === photo.authorUsername || user.role === "admin");
+  const canEdit = !!user && (user.id === photo.author.id || user.role === "admin");
 
   return (
     <div className="mx-auto max-w-300 px-4 pb-12 md:px-8">
@@ -104,51 +110,29 @@ export default function PhotoPage() {
       <div className="grid gap-8 py-6 lg:grid-cols-2 lg:gap-12">
         <section className="flex flex-col gap-4">
           <img
-            src={photo.imageUrl}
-            alt={photo.title}
-            className="aspect-square w-full rounded-lg object-cover"
+            src={photo.urls.full}
+            alt={photo.description ?? "Світлина"}
+            className="w-full rounded-lg object-cover"
           />
 
-          <div className="flex items-center gap-3">
-            <img
-              src={photo.avatarUrl}
-              alt={photo.author}
-              className="h-10 w-10 rounded-full object-cover"
-            />
-            {photo.authorUsername ? (
-              <Link
-                to={`/profile/${encodeURIComponent(photo.authorUsername)}`}
-                className="font-heading font-semibold text-navy hover:underline"
-              >
-                {photo.author}
-              </Link>
-            ) : (
-              <span className="font-heading font-semibold text-navy">{photo.author}</span>
-            )}
-            {photo.location && (
-              <span className="ml-auto text-sm text-navy">{photo.location}</span>
-            )}
-          </div>
+          <Link
+            to={`/profile/${encodeURIComponent(photo.author.username)}`}
+            className="flex items-center gap-3 hover:underline"
+          >
+            <Avatar name={photo.author.name} />
+            <span className="font-heading font-semibold text-navy">{photo.author.name}</span>
+            <span className="ml-auto text-xs text-navy/60">{formatDateTime(photo.createdAt)}</span>
+          </Link>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-heading text-xl font-bold italic text-primary-end">
-              {photo.title}
-            </h1>
-            <div className="w-48">
-              <StarRating value={photo.rating} count={photo.ratingCount} />
-            </div>
-          </div>
-
-          <p className="whitespace-pre-line break-words text-navy">{photo.description}</p>
+          <p className="whitespace-pre-line break-words text-navy">
+            {photo.description || "Опис відсутній."}
+          </p>
 
           {photo.tags.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {photo.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full bg-navy/60 px-3 py-1 text-xs text-white"
-                >
-                  #{tag}
+                <span key={tag.id} className="rounded-full bg-navy/60 px-3 py-1 text-xs text-white">
+                  #{tag.name}
                 </span>
               ))}
             </div>

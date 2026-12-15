@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
-import PhotoCard, { type Photo } from "../common/PhotoCard";
+import PhotoCard from "../common/PhotoCard";
 import Pagination from "../common/Pagination";
-import Popover from "../common/Popover";
 import Loader from "../ui/Loader";
 import ErrorMessage from "../ui/ErrorMessage";
-import FilterPanel, { type Filters } from "./FilterPanel";
-import SortPanel from "./SortPanel";
-import { fetchPhotos, type PhotoSort } from "../../api/photos";
+import { fetchPhotos } from "../../api/photos";
 import { ApiError } from "../../api/client";
-import { useDebounce } from "../../hooks/useDebounce";
+import type { Photo } from "../../api/types";
 
 const LIMIT = 9;
 
@@ -25,13 +22,10 @@ const iconProps = {
 
 export default function PhotoFeed() {
   const [searchInput, setSearchInput] = useState("");
-  const search = useDebounce(searchInput.trim());
-  const [filters, setFilters] = useState<Filters>({ date: "", minRating: 0 });
-  const [sort, setSort] = useState<PhotoSort>("newest");
   const [page, setPage] = useState(1);
 
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -40,11 +34,11 @@ export default function PhotoFeed() {
     setLoading(true);
     setError("");
 
-    fetchPhotos({ page, limit: LIMIT, search, ...filters, sort })
+    fetchPhotos(page, LIMIT)
       .then((result) => {
         if (ignore) return;
         setPhotos(result.items);
-        setTotal(result.total);
+        setTotalPages(Math.max(1, result.meta.totalPages));
       })
       .catch((err) => {
         if (ignore) return;
@@ -57,10 +51,18 @@ export default function PhotoFeed() {
     return () => {
       ignore = true;
     };
-  }, [page, search, filters, sort]);
+  }, [page]);
 
-  const totalPages = Math.max(1, Math.ceil(total / LIMIT));
-  const filtersActive = filters.date !== "" || filters.minRating > 0;
+  // Бекенд поки не вміє шукати (це MVP2), тому шукаємо серед світлин поточної сторінки
+  const term = searchInput.trim().toLowerCase().replace(/^#/, "");
+  const visible = term
+    ? photos.filter(
+        (p) =>
+          (p.description ?? "").toLowerCase().includes(term) ||
+          p.author.name.toLowerCase().includes(term) ||
+          p.tags.some((t) => t.name.includes(term))
+      )
+    : photos;
 
   function changePage(next: number) {
     setPage(next);
@@ -69,7 +71,7 @@ export default function PhotoFeed() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-6">
         <div className="relative w-full max-w-xs">
           <svg {...iconProps} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary-end">
             <circle cx="11" cy="11" r="7" />
@@ -78,78 +80,33 @@ export default function PhotoFeed() {
           <input
             type="search"
             value={searchInput}
-            onChange={(e) => {
-              setSearchInput(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Пошук"
             className="h-10 w-full rounded-lg border border-primary-end bg-white/60 pl-10 pr-3 text-sm text-navy outline-none placeholder:text-primary-start/70 focus:border-pressed"
           />
-        </div>
-
-        <div className="flex gap-3">
-          <Popover
-            label="Фільтри"
-            active={filtersActive}
-            icon={
-              <svg {...iconProps}>
-                <path d="M3 4h18l-7 8v6l-4 2v-8z" />
-              </svg>
-            }
-          >
-            {(close) => (
-              <FilterPanel
-                value={filters}
-                onApply={(f) => {
-                  setFilters(f);
-                  setPage(1);
-                }}
-                onClose={close}
-              />
-            )}
-          </Popover>
-
-          <Popover
-            label="Сортування"
-            icon={
-              <svg {...iconProps}>
-                <line x1="4" y1="6" x2="20" y2="6" />
-                <line x1="4" y1="12" x2="14" y2="12" />
-                <line x1="4" y1="18" x2="9" y2="18" />
-              </svg>
-            }
-          >
-            {(close) => (
-              <SortPanel
-                value={sort}
-                onChange={(s) => {
-                  setSort(s);
-                  setPage(1);
-                }}
-                onClose={close}
-              />
-            )}
-          </Popover>
         </div>
       </div>
 
       {loading && <Loader />}
       {!loading && error && <ErrorMessage message={error} />}
-      {!loading && !error && photos.length === 0 && (
+      {!loading && !error && visible.length === 0 && (
         <p className="py-12 text-center text-navy/70">
-          Нічого не знайдено. Спробуйте змінити пошук або фільтри.
+          {term
+            ? "Нічого не знайдено на цій сторінці. Спробуйте інший запит."
+            : "Світлин поки немає."}
         </p>
       )}
 
-      {!loading && !error && photos.length > 0 && (
-        <>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {photos.map((photo) => (
-              <PhotoCard key={photo.id} photo={photo} />
-            ))}
-          </div>
-          <Pagination page={page} totalPages={totalPages} onChange={changePage} />
-        </>
+      {!loading && !error && visible.length > 0 && (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((photo) => (
+            <PhotoCard key={photo.id} photo={photo} />
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && (
+        <Pagination page={page} totalPages={totalPages} onChange={changePage} />
       )}
     </div>
   );

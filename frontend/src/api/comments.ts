@@ -1,117 +1,86 @@
-import { api } from "./client";
-import type { User } from "../context/AuthContext";
-
-export interface Comment {
-  id: number;
-  author: {
-    username: string;
-    name: string;
-    avatarUrl?: string;
-    role: "user" | "moderator" | "admin";
-    banned?: boolean;
-  };
-  text: string;
-  createdAt: string;
-  updatedAt: string;
-}
+import { api, ApiError } from "./client";
+import type { Comment, User } from "./types";
+import { mockPeople } from "../mocks/photos";
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const store = new Map<number, Comment[]>();
-let nextId = 1000;
+const store = new Map<string, Comment[]>();
+let nextId = 1;
 
-function seed(): Comment[] {
+function seed(photoId: string): Comment[] {
   const now = Date.now();
   const before = (hours: number) => new Date(now - hours * 3600_000).toISOString();
+  const make = (index: number, text: string, hours: number): Comment => ({
+    id: `comment-${nextId++}`,
+    text,
+    photoId,
+    author: mockPeople[index],
+    createdAt: before(hours),
+    updatedAt: before(hours),
+  });
   return [
-    {
-      id: nextId++,
-      author: { username: "maryna", name: "Марина К.", role: "user" },
-      text: "Ця фотографія просто чарівна! Атмосфера передана неймовірно, а кольори виглядають дуже природно. Хочеться бачити більше таких чудових знімків!",
-      createdAt: before(20),
-      updatedAt: before(20),
-    },
-    {
-      id: nextId++,
-      author: { username: "dmytro", name: "Дмитро І.", role: "moderator" },
-      text: "Мені дуже сподобалась ця фотографія! Вона справді передає атмосферу заходу сонця.",
-      createdAt: before(30),
-      updatedAt: before(26),
-    },
-    {
-      id: nextId++,
-      author: { username: "marina_zh", name: "Марина Ж.", role: "user", banned: true },
-      text: "",
-      createdAt: before(40),
-      updatedAt: before(40),
-    },
+    make(1, "Ця фотографія просто чарівна! Атмосфера передана неймовірно, а кольори виглядають дуже природно.", 30),
+    make(8, "Мені дуже сподобалась ця фотографія! Хотілося б побачити більше таких знімків.", 20),
   ];
 }
 
-function list(photoId: number): Comment[] {
+function list(photoId: string): Comment[] {
   let comments = store.get(photoId);
   if (!comments) {
-    comments = seed();
+    comments = seed(photoId);
     store.set(photoId, comments);
   }
   return comments;
 }
 
-export async function fetchComments(photoId: number): Promise<Comment[]> {
+// Бекенд віддає коментарі від старих до нових
+export async function fetchComments(photoId: string): Promise<Comment[]> {
   if (MOCK) {
-    await wait(300);
-    return [...list(photoId)].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    await wait(250);
+    return [...list(photoId)];
   }
-  // Шлях і формат відповіді звір зі Swagger (issue #19)
-  return api.get<Comment[]>(`/photos/${photoId}/comments`);
+  return api.get<Comment[]>(`/photos/${encodeURIComponent(photoId)}/comments`);
 }
 
-export async function addComment(photoId: number, user: User, text: string): Promise<Comment> {
+export async function addComment(photoId: string, user: User, text: string): Promise<Comment> {
   if (MOCK) {
-    await wait(300);
+    await wait(250);
     const now = new Date().toISOString();
     const comment: Comment = {
-      id: nextId++,
-      author: {
-        username: user.username,
-        name: user.name,
-        avatarUrl: user.avatarUrl,
-        role: user.role,
-      },
+      id: `comment-${nextId++}`,
       text,
+      photoId,
+      author: { id: user.id, username: user.username, name: user.name },
       createdAt: now,
       updatedAt: now,
     };
     list(photoId).push(comment);
     return comment;
   }
-  return api.post<Comment>(`/photos/${photoId}/comments`, { text });
+  return api.post<Comment>(`/photos/${encodeURIComponent(photoId)}/comments`, { text });
 }
 
-export async function updateComment(photoId: number, id: number, text: string): Promise<Comment> {
+export async function updateComment(photoId: string, id: string, text: string): Promise<Comment> {
   if (MOCK) {
-    await wait(300);
+    await wait(250);
     const comment = list(photoId).find((c) => c.id === id);
-    if (!comment) throw new Error("not found");
+    if (!comment) throw new ApiError(404, "Коментар не знайдено");
     comment.text = text;
     comment.updatedAt = new Date().toISOString();
     return { ...comment };
   }
-  // Шлях звір зі Swagger (issue #20)
-  return api.put<Comment>(`/comments/${id}`, { text });
+  return api.put<Comment>(`/comments/${encodeURIComponent(id)}`, { text });
 }
 
-export async function deleteComment(photoId: number, id: number): Promise<void> {
+export async function deleteComment(photoId: string, id: string): Promise<void> {
   if (MOCK) {
-    await wait(300);
+    await wait(250);
     store.set(
       photoId,
       list(photoId).filter((c) => c.id !== id)
     );
     return;
   }
-  await api.delete(`/comments/${id}`);
+  await api.delete(`/comments/${encodeURIComponent(id)}`);
 }

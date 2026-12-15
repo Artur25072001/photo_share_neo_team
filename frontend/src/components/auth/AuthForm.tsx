@@ -5,7 +5,6 @@ import Button from "../ui/Button";
 import ErrorMessage from "../ui/ErrorMessage";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
-import { LOGIN_BY } from "../../config/auth";
 import {
   EMAIL_MSG,
   EMAIL_RE,
@@ -24,28 +23,22 @@ function validate(mode: Mode, v: Values): Errors {
   const errors: Errors = {};
 
   if (mode === "register") {
-    if (v.name.trim().length < 2) errors.name = "Введіть ім'я (мінімум 2 символи)";
+    const name = v.name.trim();
+    if (name.length < 2 || name.length > 100) errors.name = "Ім'я: від 2 до 100 символів";
     if (!USERNAME_RE.test(v.username)) errors.username = USERNAME_MSG;
     if (!EMAIL_RE.test(v.email)) errors.email = EMAIL_MSG;
     if (!PASSWORD_RE.test(v.password)) errors.password = PASSWORD_MSG;
     return errors;
   }
 
-  // Вхід: перевіряємо тільки формат логіна й що пароль не порожній
-  if (LOGIN_BY === "email") {
-    if (!EMAIL_RE.test(v.email)) errors.email = EMAIL_MSG;
-  } else if (!USERNAME_RE.test(v.username)) {
-    errors.username = USERNAME_MSG;
-  }
+  // Вхід: бекенд приймає email і пароль
+  if (!EMAIL_RE.test(v.email)) errors.email = EMAIL_MSG;
   if (v.password.length === 0) errors.password = "Введіть пароль";
-
   return errors;
 }
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const isRegister = mode === "register";
-  const showUsername = isRegister || LOGIN_BY === "username";
-  const showEmail = isRegister || LOGIN_BY === "email";
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
@@ -75,16 +68,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     setLoading(true);
     try {
       if (isRegister) {
+        // після реєстрації користувач одразу входить в акаунт
         await register({
           name: values.name.trim(),
           username: values.username,
           email: values.email,
           password: values.password,
         });
-        navigate("/auth?mode=login");
-        return;
+      } else {
+        await login({ email: values.email, password: values.password });
       }
-      await login({ [LOGIN_BY]: values[LOGIN_BY], password: values.password });
       navigate("/home");
     } catch (err) {
       setServerError(
@@ -127,7 +120,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             />
           )}
 
-          {showUsername && (
+          {isRegister && (
             <Input
               id="username"
               name="username"
@@ -139,18 +132,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             />
           )}
 
-          {showEmail && (
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              label="Електронна пошта"
-              placeholder="Введіть Пошту"
-              value={values.email}
-              onChange={handleChange}
-              error={errors.email}
-            />
-          )}
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            label="Електронна пошта"
+            placeholder="Введіть Пошту"
+            value={values.email}
+            onChange={handleChange}
+            error={errors.email}
+          />
 
           <Input
             id="password"

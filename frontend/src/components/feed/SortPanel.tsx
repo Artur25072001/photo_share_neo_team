@@ -1,4 +1,5 @@
-import type { PhotoSort } from "../../api/photos";
+// Сортування буде підключено, коли бекенд отримає пошук і фільтри (MVP2)
+export type PhotoSort = "newest" | "oldest" | "rating";
 
 const options: { value: PhotoSort; label: string }[] = [
   { value: "newest", label: "Спочатку нові" },

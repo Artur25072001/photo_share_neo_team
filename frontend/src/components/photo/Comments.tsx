@@ -1,25 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import Avatar from "../common/Avatar";
 import Loader from "../ui/Loader";
 import ErrorMessage from "../ui/ErrorMessage";
 import Button from "../ui/Button";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
-import {
-  addComment,
-  deleteComment,
-  fetchComments,
-  updateComment,
-  type Comment,
-} from "../../api/comments";
+import { addComment, deleteComment, fetchComments, updateComment } from "../../api/comments";
+import type { Comment } from "../../api/types";
 
-const MAX = 500;
-
-const roleLabels = {
-  user: "",
-  moderator: "Модератор",
-  admin: "Адміністратор",
-};
+const MAX = 2000;
 
 function formatDateTime(iso: string) {
   return new Date(iso)
@@ -37,17 +27,7 @@ function errorText(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-function Avatar({ name, src }: { name: string; src?: string }) {
-  return src ? (
-    <img src={src} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-  ) : (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy text-sm font-semibold text-white">
-      {name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-export default function Comments({ photoId }: { photoId: number }) {
+export default function Comments({ photoId }: { photoId: string }) {
   const { user } = useAuth();
   const isStaff = user?.role === "admin" || user?.role === "moderator";
 
@@ -59,7 +39,7 @@ export default function Comments({ photoId }: { photoId: number }) {
   const [textError, setTextError] = useState("");
   const [posting, setPosting] = useState(false);
 
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -71,7 +51,8 @@ export default function Comments({ photoId }: { photoId: number }) {
 
     fetchComments(photoId)
       .then((result) => {
-        if (!ignore) setComments(result);
+        // від нових до старих
+        if (!ignore) setComments([...result].reverse());
       })
       .catch((err) => {
         if (!ignore) setError(errorText(err, "Не вдалося завантажити коментарі."));
@@ -119,7 +100,7 @@ export default function Comments({ photoId }: { photoId: number }) {
     setActionError("");
   }
 
-  async function handleSave(id: number) {
+  async function handleSave(id: string) {
     const value = editText.trim();
     if (!value || value.length > MAX) {
       setActionError(value ? `Максимум ${MAX} символів` : "Коментар не може бути порожнім");
@@ -139,7 +120,7 @@ export default function Comments({ photoId }: { photoId: number }) {
     }
   }
 
-  async function handleDelete(id: number) {
+  async function handleDelete(id: string) {
     if (!window.confirm("Видалити коментар?")) return;
     setActionError("");
     try {
@@ -202,33 +183,13 @@ export default function Comments({ photoId }: { photoId: number }) {
       {!loading && !error && comments.length > 0 && (
         <ul className="flex flex-col gap-4">
           {comments.map((c) => {
-            const isOwn = !!user && user.username === c.author.username;
+            const isOwn = !!user && user.id === c.author.id;
             const edited = c.updatedAt !== c.createdAt;
-
-            if (c.author.banned) {
-              return (
-                <li key={c.id} className="rounded-lg bg-[#e9efff] p-4">
-                  <p className="text-right text-xs text-primary-start/80">
-                    Користувач заблокований
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <Avatar name={c.author.name} src={c.author.avatarUrl} />
-                    <div>
-                      <p className="font-heading font-semibold text-primary-end">
-                        {c.author.name}
-                      </p>
-                      <p className="text-xs text-navy/60">{formatDateTime(c.createdAt)}</p>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-sm text-navy/70">Цей коментар недоступний</p>
-                </li>
-              );
-            }
 
             return (
               <li key={c.id} className="border-b border-navy/15 pb-4">
                 <div className="flex items-start gap-3">
-                  <Avatar name={c.author.name} src={c.author.avatarUrl} />
+                  <Avatar name={c.author.name} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <Link
@@ -237,11 +198,6 @@ export default function Comments({ photoId }: { photoId: number }) {
                       >
                         {c.author.name}
                       </Link>
-                      {roleLabels[c.author.role] && (
-                        <span className="text-xs text-primary-start">
-                          {roleLabels[c.author.role]}
-                        </span>
-                      )}
                       <span className="text-xs text-navy/60">{formatDateTime(c.createdAt)}</span>
                     </div>
 

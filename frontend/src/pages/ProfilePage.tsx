@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import PhotoCard, { type Photo } from "../components/common/PhotoCard";
+import PhotoCard from "../components/common/PhotoCard";
 import Pagination from "../components/common/Pagination";
 import Button from "../components/ui/Button";
 import Loader from "../components/ui/Loader";
 import ErrorMessage from "../components/ui/ErrorMessage";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
-import { deletePhoto, fetchProfile, fetchUserPhotos, type Profile } from "../api/users";
+import { deletePhoto } from "../api/photos";
+import { fetchProfile } from "../api/users";
+import type { Photo, PublicProfile, Role } from "../api/types";
 
 const LIMIT = 9;
 
-const roleLabels: Record<Profile["role"], string> = {
+const roleLabels: Record<Role, string> = {
   user: "Користувач",
   moderator: "Модератор",
   admin: "Адміністратор",
@@ -25,8 +27,8 @@ function formatDate(iso: string) {
 }
 
 const iconProps = {
-  width: 18,
-  height: 18,
+  width: 16,
+  height: 16,
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
@@ -41,71 +43,41 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const username = param === "me" && user ? user.username : param;
 
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(true);
-  const [profileError, setProfileError] = useState("");
-  const [notFound, setNotFound] = useState(false);
-
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [page, setPage] = useState(1);
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [total, setTotal] = useState(0);
-  const [photosLoading, setPhotosLoading] = useState(true);
-  const [photosError, setPhotosError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [actionError, setActionError] = useState("");
 
   const isOwn = !!user && user.username === username;
   const canManage = isOwn || user?.role === "admin";
 
+  // Новий користувач: починаємо з першої сторінки
   useEffect(() => {
-    if (!username || username === "me") return;
-    let ignore = false;
-    setProfileLoading(true);
-    setProfileError("");
-    setNotFound(false);
     setPage(1);
-
-    fetchProfile(username)
-      .then((p) => {
-        if (!ignore) setProfile(p);
-      })
-      .catch((err) => {
-        if (ignore) return;
-        if (err instanceof ApiError && err.status === 404) setNotFound(true);
-        else
-          setProfileError(
-            err instanceof ApiError ? err.message : "Не вдалося завантажити профіль."
-          );
-      })
-      .finally(() => {
-        if (!ignore) setProfileLoading(false);
-      });
-
-    return () => {
-      ignore = true;
-    };
+    setProfile(null);
   }, [username]);
 
   useEffect(() => {
     if (!username || username === "me") return;
     let ignore = false;
-    setPhotosLoading(true);
-    setPhotosError("");
+    setLoading(true);
+    setError("");
+    setNotFound(false);
 
-    fetchUserPhotos(username, page, LIMIT)
+    fetchProfile(username, page, LIMIT)
       .then((result) => {
-        if (ignore) return;
-        setPhotos(result.items);
-        setTotal(result.total);
+        if (!ignore) setProfile(result);
       })
       .catch((err) => {
         if (ignore) return;
-        setPhotosError(
-          err instanceof ApiError ? err.message : "Не вдалося завантажити світлини."
-        );
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        else setError(err instanceof ApiError ? err.message : "Не вдалося завантажити профіль.");
       })
       .finally(() => {
-        if (!ignore) setPhotosLoading(false);
+        if (!ignore) setLoading(false);
       });
 
     return () => {
@@ -114,11 +86,11 @@ export default function ProfilePage() {
   }, [username, page, reloadKey]);
 
   async function handleDelete(photo: Photo) {
-    if (!window.confirm(`Видалити світлину «${photo.title}»?`)) return;
+    if (!window.confirm("Видалити цю світлину?")) return;
     setActionError("");
     try {
       await deletePhoto(photo.id);
-      if (photos.length === 1 && page > 1) setPage(page - 1);
+      if (profile && profile.photos.length === 1 && page > 1) setPage(page - 1);
       else setReloadKey((k) => k + 1);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Не вдалося видалити світлину.");
@@ -137,7 +109,6 @@ export default function ProfilePage() {
 
   if (authLoading) return <Loader />;
   if (param === "me" && !user) return <Navigate to="/auth?mode=login" replace />;
-  if (profileLoading) return <Loader />;
 
   if (notFound) {
     return (
@@ -150,11 +121,13 @@ export default function ProfilePage() {
     );
   }
 
-  if (profileError || !profile) {
-    return (
+  if (!profile) {
+    return error ? (
       <div className="mx-auto max-w-300 px-4 py-10 md:px-8">
-        <ErrorMessage message={profileError || "Не вдалося завантажити профіль."} />
+        <ErrorMessage message={error} />
       </div>
+    ) : (
+      <Loader />
     );
   }
 
@@ -188,32 +161,15 @@ export default function ProfilePage() {
 
       <section className="flex flex-col gap-6 border-b border-navy/20 pb-6 md:flex-row md:items-start md:justify-between">
         <div className="flex gap-4">
-          {profile.avatarUrl ? (
-            <img
-              src={profile.avatarUrl}
-              alt={profile.name}
-              className="h-20 w-20 rounded-md object-cover"
-            />
-          ) : (
-            <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-linear-to-r from-primary-start to-primary-end font-heading text-3xl font-semibold text-white">
-              {profile.name.charAt(0).toUpperCase()}
-            </span>
-          )}
+          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-linear-to-r from-primary-start to-primary-end font-heading text-3xl font-semibold text-white">
+            {profile.name.charAt(0).toUpperCase()}
+          </span>
           <div className="flex flex-col gap-1 text-sm text-navy">
-            <div className="flex flex-wrap items-center gap-3">
-              <div>
-                <p className="font-semibold">{profile.name}</p>
-                <p className="text-xs text-primary-start">{profile.username}</p>
-              </div>
-              <span className="flex items-center gap-1 text-xs text-primary-end">
-                <svg {...iconProps} width={16} height={16}>
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
-                </svg>
-                {roleLabels[profile.role]}
-              </span>
-            </div>
-            <p className="max-w-md text-primary-start/80">{profile.bio}</p>
+            <p className="font-semibold">{profile.name}</p>
+            <p className="text-xs text-primary-start">@{profile.username}</p>
+            {isOwn && user && (
+              <p className="text-xs text-primary-end">{roleLabels[user.role]}</p>
+            )}
           </div>
         </div>
 
@@ -228,7 +184,7 @@ export default function ProfilePage() {
                 to="/settings"
                 className="flex items-center gap-2 text-primary-end hover:underline"
               >
-                <svg {...iconProps} width={16} height={16}>
+                <svg {...iconProps}>
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
                 </svg>
@@ -239,7 +195,7 @@ export default function ProfilePage() {
                 onClick={handleLogout}
                 className="flex items-center gap-2 text-primary-end hover:underline"
               >
-                <svg {...iconProps} width={16} height={16}>
+                <svg {...iconProps}>
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                   <polyline points="16 17 21 12 16 7" />
                   <line x1="21" y1="12" x2="9" y2="12" />
@@ -255,7 +211,9 @@ export default function ProfilePage() {
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <h2 className="font-heading text-2xl font-bold text-navy">Фото</h2>
-            <p className="text-sm text-primary-start/80">{total} завантажених фото</p>
+            <p className="text-sm text-primary-start/80">
+              {profile.photoCount} завантажених фото
+            </p>
           </div>
           {isOwn && (
             <Link
@@ -272,16 +230,20 @@ export default function ProfilePage() {
             <ErrorMessage message={actionError} />
           </div>
         )}
-        {photosLoading && <Loader />}
-        {!photosLoading && photosError && <ErrorMessage message={photosError} />}
-        {!photosLoading && !photosError && photos.length === 0 && (
+        {error && (
+          <div className="mb-4">
+            <ErrorMessage message={error} />
+          </div>
+        )}
+        {loading && <Loader />}
+        {!loading && profile.photos.length === 0 && (
           <p className="py-12 text-center text-navy/70">Поки що немає завантажених світлин.</p>
         )}
 
-        {!photosLoading && !photosError && photos.length > 0 && (
+        {!loading && profile.photos.length > 0 && (
           <>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {photos.map((photo) => (
+              {profile.photos.map((photo) => (
                 <PhotoCard
                   key={photo.id}
                   photo={photo}
@@ -309,7 +271,7 @@ export default function ProfilePage() {
             </div>
             <Pagination
               page={page}
-              totalPages={Math.max(1, Math.ceil(total / LIMIT))}
+              totalPages={Math.max(1, profile.meta.totalPages)}
               onChange={changePage}
             />
           </>

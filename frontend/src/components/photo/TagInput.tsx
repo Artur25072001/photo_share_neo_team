@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent } from "react";
 
 export const MAX_TAGS = 5;
-const TAG_RE = /^[\p{L}\p{N}_]{1,30}$/u;
+// Формат тегів на бекенді: літери, цифри, _ або -, 1-50 символів
+const TAG_RE = /^[\p{L}\p{N}_-]{1,50}$/u;
 
 interface TagInputProps {
   value: string[];
@@ -22,7 +23,7 @@ export default function TagInput({ value, onChange, error }: TagInputProps) {
       return;
     }
     if (!TAG_RE.test(tag)) {
-      setLocalError("Тег: літери, цифри або _ (до 30 символів)");
+      setLocalError("Тег: літери, цифри, _ або - (до 50 символів)");
       return;
     }
     if (value.includes(tag)) {
