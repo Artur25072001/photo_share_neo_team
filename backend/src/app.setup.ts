@@ -9,8 +9,6 @@ export async function configureApp(app: INestApplication): Promise<void> {
   app.setGlobalPrefix(API_PREFIX);
   app.use(cookieParser());
 
-  // CORS лише для перелічених у CORS_ORIGINS адрес (потрібен для,
-  // напр., інших Vercel-превʼю); cookie віддаємо тільки same-site клієнтам
   const configService = app.get(ConfigService);
   const corsOrigins = (configService.get<string>('CORS_ORIGINS') ?? '')
     .split(',')

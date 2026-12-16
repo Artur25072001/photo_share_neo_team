@@ -5,10 +5,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../users/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { RevokedToken } from './revoked-token.entity.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, RevokedToken]),
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
@@ -28,6 +30,6 @@ import { AuthService } from './auth.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, RevokedTokensService],
 })
 export class AuthModule {}

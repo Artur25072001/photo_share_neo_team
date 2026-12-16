@@ -7,11 +7,14 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import argon2 from 'argon2';
+import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
+import { AUTH_COOKIE_MAX_AGE_MS } from '../common/constants.js';
 import { UserResponseDto } from '../common/dto/user-response.dto.js';
 import { User, UserRole } from '../users/user.entity.js';
 import { RegisterRequestDto } from './dto/register-request.dto.js';
 import { LoginRequestDto } from './dto/login-request.dto.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -26,6 +29,7 @@ export class AuthService {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     private readonly jwtService: JwtService,
+    private readonly revokedTokensService: RevokedTokensService,
   ) {}
 
   async register(dto: RegisterRequestDto): Promise<UserResponseDto> {
@@ -84,11 +88,38 @@ export class AuthService {
       throw new ForbiddenException('Account is banned');
     }
 
+    // jti унікальний для кожного входу — за ним токен можна відкликати (logout)
     const token = await this.jwtService.signAsync({
       sub: user.id,
       username: user.username,
+      jti: randomUUID(),
     });
 
     return { token, user: UserResponseDto.from(user) };
+  }
+
+  /**
+   * Вихід: відкликає токен до кінця терміну дії (чорний список).
+   * Guard далі не приймає цей токен, навіть поки він формально валідний.
+   */
+  async logout(token: string): Promise<void> {
+    let payload: { jti?: string; exp?: number };
+    try {
+      payload = await this.jwtService.verifyAsync<{ jti?: string; exp?: number }>(
+        token,
+      );
+    } catch {
+      // пошкоджений або прострочений токен відкликати нічого —
+      // він і так не пройде б верифікацію
+      return;
+    }
+
+    if (!payload.jti) {
+      return;
+    }
+    const expiresAt = payload.exp
+      ? new Date(payload.exp * 1000)
+      : new Date(Date.now() + AUTH_COOKIE_MAX_AGE_MS);
+    await this.revokedTokensService.revoke(payload.jti, expiresAt);
   }
 }

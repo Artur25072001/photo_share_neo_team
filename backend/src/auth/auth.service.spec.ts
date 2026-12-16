@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import argon2 from 'argon2';
 import { QueryFailedError } from 'typeorm';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LoginRequestDto } from './dto/login-request.dto.js';
 import { RegisterRequestDto } from './dto/register-request.dto.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
 import { makeUser } from '../common/testing/make-user.js';
 import { User, UserRole } from '../users/user.entity.js';
 
@@ -33,7 +34,14 @@ describe('AuthService', () => {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
   };
-  let jwtService: { signAsync: ReturnType<typeof vi.fn> };
+  let jwtService: {
+    signAsync: ReturnType<typeof vi.fn>;
+    verifyAsync: ReturnType<typeof vi.fn>;
+  };
+  let revokedTokensService: {
+    revoke: ReturnType<typeof vi.fn>;
+    cleanupExpired: ReturnType<typeof vi.fn>;
+  };
   let realPasswordHash: string;
 
   beforeAll(async () => {
@@ -50,6 +58,11 @@ describe('AuthService', () => {
     };
     jwtService = {
       signAsync: vi.fn(async (payload) => `token-${payload.sub}`),
+      verifyAsync: vi.fn(),
+    };
+    revokedTokensService = {
+      revoke: vi.fn(),
+      cleanupExpired: vi.fn(),
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -58,6 +71,13 @@ describe('AuthService', () => {
         AuthService,
         { provide: getRepositoryToken(User), useValue: usersRepository },
         { provide: JwtService, useValue: jwtService },
+        // AuthController.logout використовує JwtAuthGuard — для юніт-тестів
+        // DataSource не викликається, але має бути у контейнері
+        { provide: getDataSourceToken(), useValue: {} },
+        {
+          provide: RevokedTokensService,
+          useValue: revokedTokensService,
+        },
       ],
     }).compile();
 
@@ -164,6 +184,32 @@ describe('AuthService', () => {
       expect(result.user).not.toHaveProperty('passwordHash');
     });
 
+    it('JWT підписується з унікальним jti для відкликання через logout', async () => {
+      const user = makeUser({ passwordHash: realPasswordHash });
+      usersRepository.findOneBy.mockResolvedValue(user);
+
+      await service.login({
+        email: 'lenka@example.com',
+        password: RAW_PASSWORD,
+      });
+      await service.login({
+        email: 'lenka@example.com',
+        password: RAW_PASSWORD,
+      });
+
+      const firstPayload = jwtService.signAsync.mock.calls[0][0] as Record<
+        string,
+        unknown
+      >;
+      const secondPayload = jwtService.signAsync.mock.calls[1][0] as Record<
+        string,
+        unknown
+      >;
+      expect(firstPayload.jti).toEqual(expect.any(String));
+      expect(secondPayload.jti).toEqual(expect.any(String));
+      expect(firstPayload.jti).not.toBe(secondPayload.jti);
+    });
+
     it('невідомий email — 401', async () => {
       usersRepository.findOneBy.mockResolvedValue(null);
 
@@ -214,6 +260,71 @@ describe('AuthService', () => {
         expect.objectContaining({ httpOnly: true }),
       );
       expect(result).not.toHaveProperty('passwordHash');
+    });
+  });
+
+  describe('logout (POST /api/auth/logout)', () => {
+    it('відкликає токен за jti до кінця терміну дії', async () => {
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-id',
+        jti: 'jti-1',
+        exp,
+      });
+
+      await service.logout('token');
+
+      expect(revokedTokensService.revoke).toHaveBeenCalledWith(
+        'jti-1',
+        new Date(exp * 1000),
+      );
+    });
+
+    it('протермінований/пошкоджений токен не відкликається', async () => {
+      jwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
+
+      await service.logout('broken-token');
+
+      expect(revokedTokensService.revoke).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('AuthController.logout', () => {
+    it('делегує відкликання та очищає httpOnly-cookie', async () => {
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-id',
+        jti: 'jti-1',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+      const clearCookie = vi.fn();
+      const response = { clearCookie } as never;
+
+      await controller.logout(
+        { cookies: { access_token: 'token' } } as never,
+        response,
+      );
+
+      expect(revokedTokensService.revoke).toHaveBeenCalledWith(
+        'jti-1',
+        expect.any(Date),
+      );
+      expect(clearCookie).toHaveBeenCalledWith(
+        'access_token',
+        expect.objectContaining({ httpOnly: true, path: '/' }),
+      );
+    });
+
+    it('токен відсутній — відкликання немає, cookie все одно очищається', async () => {
+      const clearCookie = vi.fn();
+      const response = { clearCookie } as never;
+
+      await controller.logout({ cookies: {} } as never, response);
+
+      expect(revokedTokensService.revoke).not.toHaveBeenCalled();
+      expect(clearCookie).toHaveBeenCalledWith(
+        'access_token',
+        expect.anything(),
+      );
     });
   });
 });

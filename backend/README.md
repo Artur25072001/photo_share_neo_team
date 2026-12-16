@@ -51,7 +51,10 @@ npm run migration:generate -- src/database/migrations/<Назва>  # згене
 
 - `CreateUsersTable` — таблиця `users` (username, email унікальні) + enum `user_role`;
 - `CreatePhotosAndTags` — `photos` (ownerId → users, CASCADE), `tags` (name унікальний), `photo_tags` (звʼязок N:M);
-- `CreateCommentsTable` — `comments` (text, photoId → photos CASCADE, authorId → users CASCADE) з `createdAt`/`updatedAt`.
+- `CreateCommentsTable` — `comments` (text, photoId → photos CASCADE, authorId → users CASCADE) з `createdAt`/`updatedAt`;
+- `CreateRatingsTable` — `ratings` (value 1–5, UNIQUE(photoId, authorId)), колонки-агрегати `photos.ratingAvg`/`ratingCount`, індекси `createdAt`/`ratingAvg` та триграмний GIN на `description` (pg_trgm; якщо розширення недоступне — пропускається без помилки);
+- `CreateTransformedLinksTable` — `transformed_links` (transformation, url, qrCode, photoId → photos CASCADE);
+- `CreateRevokedTokensTable` — `revoked_tokens` (jti унікальний, expiresAt; індекс для очищення).
 
 ## API
 
@@ -61,23 +64,29 @@ npm run migration:generate -- src/database/migrations/<Назва>  # згене
 | ------ | ----------------------------------- | --------------- | ----------------------------------------------------------------- |
 | GET    | `/api`                              | публічний       | опис API                                                           |
 | POST   | `/api/auth/register`                | публічний       | реєстрація: name, username, email, password                       |
-| POST   | `/api/auth/login`                   | публічний       | вхід, ставить httpOnly-cookie `access_token` з JWT                 |
+| POST   | `/api/auth/login`                   | публічний       | вхід, ставить httpOnly-cookie `access_token` з JWT (з унікальним jti) |
+| POST   | `/api/auth/logout`                  | авторизований   | вихід: токен у чорний список до кінця терміну дії, cookie очищається (204) |
 | GET    | `/api/users/me`                     | авторизований   | дані поточного користувача                                        |
 | PUT    | `/api/users/me`                     | авторизований   | змінити name/username (409, якщо username зайнятий)                |
 | GET    | `/api/users/:username`              | публічний       | публічний профіль: імʼя, дата реєстрації, кількість світлин, галерея |
 | PATCH  | `/api/users/:id/status`             | адміністратор   | бан/розбан (`isActive`), себе змінити не може                      |
 | POST   | `/api/photos`                       | авторизований   | multipart: `file` (до 5 МБ) + `description` + `tags` (до 5)        |
-| GET    | `/api/photos`                       | публічний       | стрічка світлин: `?page=1&limit=20` (до 100), від нових до старих  |
-| GET    | `/api/photos/:id`                   | публічний       | світлина з тегами, автором та URL-ами трансформацій               |
+| GET    | `/api/photos`                       | публічний       | стрічка/пошук: `?page&limit&search&tag&sort=date\|rating&order=asc\|desc`, `author` лише для модерації |
+| GET    | `/api/photos/:id`                   | публічний       | світлина з тегами, автором, рейтингом та URL-ами трансформацій     |
 | PUT    | `/api/photos/:id`                   | власник/адмін   | змінити опис                                                       |
 | DELETE | `/api/photos/:id`                   | власник/адмін   | видалити світлину і файл із Cloudinary                             |
 | POST   | `/api/photos/:photoId/comments`     | авторизований   | додати коментар (text, 1–2000 символів)                            |
 | GET    | `/api/photos/:photoId/comments`     | публічний       | коментарі світлини від старих до нових                             |
 | PUT    | `/api/comments/:id`                 | автор коментаря | змінити текст (updated_at оновлюється)                             |
 | DELETE | `/api/comments/:id`                 | модератор/адмін | видалити коментар (author не може)                                 |
+| POST   | `/api/photos/:photoId/rating`       | авторизований   | оцінити світлину 1–5 (свою — 403, повторно — 409)                  |
+| GET    | `/api/photos/:photoId/rating-list`  | модератор/адмін | усі оцінки світлини з авторами                                     |
+| DELETE | `/api/ratings/:id`                  | модератор/адмін | видалити оцінку, середній рейтинг перераховується                  |
+| POST   | `/api/photos/:photoId/links`         | авторизований   | посилання на трансформацію (thumb/card/full) та QR-код             |
+| GET    | `/api/photos/:photoId/links`        | публічний       | збережені посилання світлини: URL, QR-код, дата створення          |
 | GET    | `/api/docs`                         | публічний       | Swagger UI                                                         |
 
-Відповіді світлин однакового формату всюди: `id, imageUrl, publicId, description, urls{thumb,card,full}, tags[{id,name}], author{id,username,name}, createdAt, updatedAt`.
+Відповіді світлин однакового формату всюди: `id, imageUrl, publicId, description, urls{thumb,card,full}, tags[{id,name}], author{id,username,name}, rating, ratingCount, createdAt, updatedAt`.
 
 ## Тестування
 
@@ -92,14 +101,17 @@ npm run lint      # oxlint
 
 ```text
 src/
-├── app.module.ts         # кореневий модуль: ConfigModule + TypeORM
+├── app.module.ts         # кореневий модуль: ConfigModule + TypeORM + планувальник
 ├── app.setup.ts          # префікс /api, CORS, ValidationPipe, cookies, Swagger
-├── auth/                 # DTO, AuthService/Controller, guards
+├── auth/                 # DTO, AuthService/Controller, guards, чорний список токенів
 ├── users/                # entity User, UsersService/Controller (me, профіль, статус)
-├── photos/               # entities Photo/Tag, PhotosService/Controller, DTO
+├── photos/               # entities Photo/Tag, PhotosService/Controller (стрічка, пошук), DTO
 ├── comments/             # entity Comment, CommentsService, контролери коментарів
+├── ratings/              # entity Rating, RatingsService, контролери оцінок
+├── links/               # entity TransformedLink, LinksService, контролер посилань
 ├── transformations/      # побудова URL для трансформацій Cloudinary
 ├── cloudinary/           # upload/delete у Cloudinary
+├── qr/                   # генерація QR-кодів (пакет qrcode)
 ├── database/             # data-source для CLI, списки entities/migrations
 └── common/               # constants, DTO відповідей, декоратори guards
 ```
@@ -125,3 +137,10 @@ src/
 - **PUT /api/users/me**: змінює лише `name` і `username` (зайнятий username — 409). `email` не редагується (це логін), `role` та `isActive` не входять у DTO і відхиляються з 400.
 - **Бан користувача**: `PATCH /api/users/:id/status` доступний лише адміністратору. Адміністратор не може змінити власний статус (400): якщо банить сам себе — втратить останній адміністративний доступ до API і не зможе розбанитись. Після бану JwtAuthGuard одразу перестає пропускати старі токени.
 - **CORS**: вимкнений за замовчуванням (same-origin через Vercel rewrite `/api`); за потреби вмикається змінною `CORS_ORIGINS` зі списком дозволених адрес і `credentials: true`.
+
+### Рішення тижня 3
+
+- **Logout і чорний список токенів**: кожен вхід підписує JWT з унікальним `jti` (randomUUID). `POST /api/auth/logout` читає токен з cookie, відкликає його — запис у `revoked_tokens` зі строком `expiresAt` (до кінця дії токена) — і очищає cookie тими самими атрибутами (204). `JwtAuthGuard` після верифікації звіряє `jti` з чорним списком: відкликаний токен — 401, навіть поки формально не прострочений. Токени, видані до цього релізу (без jti), пропускаються як раніше — до закінчення свого строку. Прострочені записи видаляються автоматично: щогодинний таймер (хук життєвого циклу `onApplicationBootstrap`, без зовнішніх пакетів) плюс зачистка під час кожного logout.
+- **Оцінки (1–5)**: одна оцінка на користувача — `UNIQUE (photoId, authorId)`, повторна — 409 (перевірка + відлов гонки за кодом 23505). Власну світлину оцінити не можна (403). Середній рейтинг (`ratingAvg`, double precision) і кількість (`ratingCount`) зберігаються на `photos` і перераховуються `AVG/COUNT`-запитом у тій самій транзакції, що й оцінка, — агрегати залишаються консистентними для сортування і стрічки. Список оцінок (`GET rating-list`) і видалення (`DELETE /api/ratings/:id`) — лише moderator/admin (403 іншим), після видалення агрегати перераховуються транзакційно.
+- **Пошук і фільтри стрічки**: `search` шукає ILIKE за описом і назвами тегів одночасно (символи `%_\` екрануються — шукається літерал), `tag` — точний збіг (нижній регістр, за unique-індексом), `sort=date|rating` × `order=asc|desc` (за замовчуванням дата, новіші перші; стабільний tiebreak за id). Фільтр `author` (username) — службовий для модерації: маршрут публічний, авторизація необовʼязкова (OptionalJwtAuthGuard), і прохід з author-параметром без ролі moderator/admin — 403; невідомий username — 404. Пагінація (take/skip + getManyAndCount) працює разом з усіма фільтрами. Індекси: `photos.createdAt`, `photos.ratingAvg`, триграмний GIN на `photos.description` (pg_trgm; DO-блок безпомилково пропускає, якщо розширення недоступне), теги — наявний unique-індекс.
+- **Посилання на трансформації та QR-коди**: `POST /api/photos/:id/links` (авторизований) приймає одну з трьох трансформацій (`thumb`, `card`, `full`; невідома — 400 через DTO і дублем у TransformationsService), будує Cloudinary-URL і генерує QR-код (пакет `qrcode`, PNG data URL, 300px) саме на цей URL — скан телефоном відкриває трансформоване зображення. У базі зберігаються `url` і `qrCode`. `GET /api/photos/:id/links` публічний (як і сторінка світлини): усі посилання від нових до старих з URL, QR-кодом і датою створення. QR-генерація винесена в `QrService`-обгортку — у тестах мокується, як і Cloudinary.

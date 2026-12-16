@@ -42,6 +42,11 @@ const PG_UNIQUE_VIOLATION = '23505';
 
 const PHOTO_RELATIONS = { owner: true, tags: true } as const;
 
+/** Екранує символи-шаблони LIKE/ILIKE, щоб користувач шукав літерал, а не маску. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 @Injectable()
 export class PhotosService {
   constructor(
@@ -49,6 +54,8 @@ export class PhotosService {
     private readonly photosRepository: Repository<Photo>,
     @InjectRepository(Tag)
     private readonly tagsRepository: Repository<Tag>,
+    @InjectRepository(User)
+    private readonly usersRepository: Repository<User>,
     private readonly cloudinaryService: CloudinaryService,
     private readonly transformationsService: TransformationsService,
   ) {}
@@ -91,20 +98,71 @@ export class PhotosService {
     }
   }
 
+  /**
+   * Стрічка світлин з пошуком і фільтрами.
+   *
+   * - `search` — за описом і назвами тегів (ILIKE, без урахування регістру);
+   * - `tag` — точна назва тегу;
+   * - `sort=rating|date` та `order=asc|desc` (за замовчуванням дата, новіші першими);
+   * - `author` — username автора, доступно лише moderator/admin (інакше 403);
+   * - `ownerId` — внутрішній фільтр галереї профілю.
+   *
+   * Пагінація працює разом з усіма фільтрами.
+   */
   async findAll(
     query: ListPhotosQueryDto,
     ownerId?: string,
+    actor?: User,
   ): Promise<PhotosListResponse> {
     const page = query.page ?? PHOTOS_DEFAULT_PAGE;
     const limit = query.limit ?? PHOTOS_DEFAULT_LIMIT;
 
-    const [photos, total] = await this.photosRepository.findAndCount({
-      relations: PHOTO_RELATIONS,
-      order: { createdAt: 'DESC' },
-      take: limit,
-      skip: (page - 1) * limit,
-      ...(ownerId ? { where: { owner: { id: ownerId } } } : {}),
-    });
+    const search = query.search?.trim() ?? '';
+    const tag = query.tag?.trim().toLowerCase() ?? '';
+    const author = query.author?.trim().toLowerCase() ?? '';
+
+    const queryBuilder = this.photosRepository
+      .createQueryBuilder('photo')
+      .leftJoinAndSelect('photo.owner', 'owner')
+      .leftJoinAndSelect('photo.tags', 'tag')
+      .orderBy(
+        query.sort === 'rating' ? 'photo.ratingAvg' : 'photo.createdAt',
+        query.order === 'asc' ? 'ASC' : 'DESC',
+      )
+      // стабільний порядок для світлин з однаковою датою або рейтингом
+      .addOrderBy('photo.id', 'ASC')
+      .take(limit)
+      .skip((page - 1) * limit);
+
+    if (ownerId) {
+      queryBuilder.andWhere('owner.id = :ownerId', { ownerId });
+    }
+
+    if (tag) {
+      queryBuilder.andWhere('tag.name = :tag', { tag });
+    }
+
+    if (search) {
+      const searchPattern = `%${escapeLikePattern(search)}%`;
+      queryBuilder.andWhere(
+        '(photo.description ILIKE :searchPattern ESCAPE \'\\\' OR tag.name ILIKE :searchPattern ESCAPE \'\\\' )',
+        { searchPattern },
+      );
+    }
+
+    if (author) {
+      this.assertCanFilterByAuthor(actor);
+      const authorUser =
+        await this.usersRepository.findOneBy({ username: author });
+      if (!authorUser) {
+        throw new NotFoundException('Author not found');
+      }
+      queryBuilder.andWhere('owner.id = :authorId', {
+        authorId: authorUser.id,
+      });
+    }
+
+    const [photos, total] = await queryBuilder.getManyAndCount();
 
     return {
       items: photos.map((photo) => this.toDto(photo)),
@@ -159,6 +217,18 @@ export class PhotosService {
       );
     }
     return photo;
+  }
+
+  /** Фільтр за автором — службова функція модерації, звичайним користувачам 403. */
+  private assertCanFilterByAuthor(actor: User | undefined): void {
+    if (
+      !actor ||
+      (actor.role !== UserRole.Moderator && actor.role !== UserRole.Admin)
+    ) {
+      throw new ForbiddenException(
+        'Author filter is available only to moderator and admin',
+      );
+    }
   }
 
   private toDto(photo: Photo): PhotoResponseDto {

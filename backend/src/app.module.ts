@@ -10,6 +10,8 @@ import { PhotosModule } from './photos/photos.module.js';
 import { TransformationsModule } from './transformations/transformations.module.js';
 import { CommentsModule } from './comments/comments.module.js';
 import { RatingsModule } from './ratings/ratings.module.js';
+import { LinksModule } from './links/links.module.js';
+import { QrModule } from './qr/qr.module.js';
 import { CloudinaryModule } from './cloudinary/cloudinary.module.js';
 
 @Module({
@@ -31,6 +33,8 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module.js';
     TransformationsModule,
     CommentsModule,
     RatingsModule,
+    LinksModule,
+    QrModule,
     CloudinaryModule,
   ],
   controllers: [AppController],
