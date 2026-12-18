@@ -20,7 +20,7 @@ export default function Header() {
 
   const links = (
     <>
-      <NavLink to={user ? "/home" : "/"} end className={navClass} onClick={close}>
+      <NavLink to="/home" className={navClass} onClick={close}>
         Світлини
       </NavLink>
       <NavLink to={profilePath} className={navClass} onClick={close}>
@@ -75,18 +75,23 @@ export default function Header() {
               </svg>
             </Link>
 
-            <Link to="/settings" className="flex items-center gap-2 text-white">
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="h-9 w-9 rounded-md border border-white/30 object-cover" />
-              ) : (
-                <span className="flex h-9 w-9 items-center justify-center rounded-md border border-white/30 bg-primary-start text-sm font-semibold">
-                  {user.name.charAt(0).toUpperCase()}
-                </span>
-              )}
+            {/* Аватар та ім'я ведуть у профіль */}
+            <Link
+              to={`/profile/${user.username}`}
+              aria-label="Мій профіль"
+              className="flex items-center gap-2 text-white"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-md border border-white/30 bg-primary-start text-sm font-semibold">
+                {user.name.charAt(0).toUpperCase()}
+              </span>
               <span className="hidden text-xs sm:inline">{user.name}</span>
               <svg className="hidden sm:block" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="6 9 12 15 18 9" />
               </svg>
+            </Link>
+
+            {/* Шестерня веде в налаштування */}
+            <Link to="/settings" aria-label="Налаштування" className="text-white">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                 <circle cx="12" cy="12" r="3" />

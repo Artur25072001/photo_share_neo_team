@@ -2,47 +2,43 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Input from "../ui/Input";
 import Button from "../ui/Button";
+import ErrorMessage from "../ui/ErrorMessage";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
-import ErrorMessage from "../ui/ErrorMessage";
+import {
+  EMAIL_MSG,
+  EMAIL_RE,
+  PASSWORD_MSG,
+  PASSWORD_RE,
+  USERNAME_MSG,
+  USERNAME_RE,
+  normalizeField,
+} from "../../utils/validation";
 
 type Mode = "login" | "register";
 type Values = { name: string; username: string; email: string; password: string };
 type Errors = Partial<Record<keyof Values, string>>;
 
-// За яким полем бекенд приймає вхід. Звір з docs/API.md: "email" або "username"
-const LOGIN_BY = "email" as "email" | "username";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const USERNAME_RE = /^[a-zA-Z0-9_.]{3,30}$/;
-
 function validate(mode: Mode, v: Values): Errors {
   const errors: Errors = {};
 
   if (mode === "register") {
-    if (v.name.trim().length < 2) errors.name = "Введіть ім'я (мінімум 2 символи)";
-    if (!USERNAME_RE.test(v.username)) {
-      errors.username = "3-30 символів: літери, цифри, _ або .";
-    }
-    if (!EMAIL_RE.test(v.email)) errors.email = "Введіть коректну пошту";
-    if (v.password.length < 8) errors.password = "Пароль має містити мінімум 8 символів";
+    const name = v.name.trim();
+    if (name.length < 2 || name.length > 100) errors.name = "Ім'я: від 2 до 100 символів";
+    if (!USERNAME_RE.test(v.username)) errors.username = USERNAME_MSG;
+    if (!EMAIL_RE.test(v.email)) errors.email = EMAIL_MSG;
+    if (!PASSWORD_RE.test(v.password)) errors.password = PASSWORD_MSG;
     return errors;
   }
 
-  if (LOGIN_BY === "email") {
-    if (!EMAIL_RE.test(v.email)) errors.email = "Введіть коректну пошту";
-  } else if (!USERNAME_RE.test(v.username)) {
-    errors.username = "3-30 символів: літери, цифри, _ або .";
-  }
+  // Вхід: бекенд приймає email і пароль
+  if (!EMAIL_RE.test(v.email)) errors.email = EMAIL_MSG;
   if (v.password.length === 0) errors.password = "Введіть пароль";
-
   return errors;
 }
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const isRegister = mode === "register";
-  const showUsername = isRegister || LOGIN_BY === "username";
-  const showEmail = isRegister || LOGIN_BY === "email";
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
@@ -57,7 +53,8 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [loading, setLoading] = useState(false);
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
-    setValues({ ...values, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setValues({ ...values, [name]: normalizeField(name, value) });
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -71,16 +68,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     setLoading(true);
     try {
       if (isRegister) {
+        // після реєстрації користувач одразу входить в акаунт
         await register({
-          name: values.name,
+          name: values.name.trim(),
           username: values.username,
           email: values.email,
           password: values.password,
         });
-        navigate("/auth?mode=login");
-        return;
+      } else {
+        await login({ email: values.email, password: values.password });
       }
-      await login({ [LOGIN_BY]: values[LOGIN_BY], password: values.password });
       navigate("/home");
     } catch (err) {
       setServerError(
@@ -106,7 +103,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className={`mx-auto flex w-full max-w-md flex-col rounded-lg bg-[#e9efff] px-6 py-6 shadow-lg lg:max-w-none ${
+        className={`mx-auto flex w-full max-w-md flex-col rounded-lg bg-[#e9efff] px-6 py-6 shadow-[0px_4px_20px_0px_#697A9E80] backdrop-blur-[40px] lg:max-w-none ${
           isRegister ? "" : "lg:py-1.5"
         }`}
       >
@@ -123,7 +120,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             />
           )}
 
-          {showUsername && (
+          {isRegister && (
             <Input
               id="username"
               name="username"
@@ -135,18 +132,16 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             />
           )}
 
-          {showEmail && (
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              label="Електронна пошта"
-              placeholder="Введіть Пошту"
-              value={values.email}
-              onChange={handleChange}
-              error={errors.email}
-            />
-          )}
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            label="Електронна пошта"
+            placeholder="Введіть Пошту"
+            value={values.email}
+            onChange={handleChange}
+            error={errors.email}
+          />
 
           <Input
             id="password"
@@ -174,6 +169,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             <ErrorMessage message={serverError} />
           </div>
         )}
+
         <div className={`mt-4 ${isRegister ? "lg:mt-5" : "lg:mt-[33px]"}`}>
           <Button type="submit" disabled={loading}>
             {loading ? "Зачекайте..." : isRegister ? "Зареєструватись" : "Увійти"}
