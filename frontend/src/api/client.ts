@@ -24,6 +24,7 @@ const KNOWN_MESSAGES: Record<string, string> = {
     "Змінювати світлину може лише власник або адміністратор",
   "Only the author can edit this comment": "Редагувати коментар може лише його автор",
   "Forbidden resource": "Недостатньо прав для цієї дії",
+  "Insufficient role": "Недостатньо прав для цієї дії",
   "Admin cannot change own status": "Адміністратор не може змінити власний статус",
 };
 
