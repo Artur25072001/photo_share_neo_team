@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { TransformationsService } from './transformations.service.js';
 
-@Module({})
+@Module({
+  providers: [TransformationsService],
+  exports: [TransformationsService],
+})
 export class TransformationsModule {}

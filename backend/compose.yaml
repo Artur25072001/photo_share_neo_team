@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: photo_share_postgres
+    environment:
+      POSTGRES_USER: photo_share
+      POSTGRES_PASSWORD: photo_share
+      POSTGRES_DB: photo_share
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U photo_share -d photo_share']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
