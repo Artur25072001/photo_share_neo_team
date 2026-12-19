@@ -10,9 +10,18 @@ import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { AUTH_COOKIE_NAME } from '../../common/constants.js';
 import { User } from '../../users/user.entity.js';
+import { RevokedToken } from '../revoked-token.entity.js';
 
 interface AuthRequest extends Request {
   user?: User;
+}
+
+/** Payload JWT, який підписується під час входу. */
+export interface TokenPayload {
+  sub: string;
+  username?: string;
+  /** Унікальний ідентифікатор токена — за ним працює чорний список logout. */
+  jti?: string;
 }
 
 @Injectable()
@@ -29,11 +38,21 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    let payload: { sub: string };
+    let payload: TokenPayload;
     try {
-      payload = await this.jwtService.verifyAsync<{ sub: string }>(token);
+      payload = await this.jwtService.verifyAsync<TokenPayload>(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
+    }
+
+    // токен могли відкликати через logout — звіряємо з чорним списком
+    if (payload.jti) {
+      const revoked = await this.dataSource
+        .getRepository(RevokedToken)
+        .findOneBy({ jti: payload.jti });
+      if (revoked) {
+        throw new UnauthorizedException('Token is revoked');
+      }
     }
 
     const user = await this.dataSource

@@ -15,8 +15,10 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import type { UploadableFile } from '../cloudinary/cloudinary.service.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { OptionalCurrentUser } from '../common/decorators/optional-current-user.decorator.js';
 import type { User } from '../users/user.entity.js';
 import { CreatePhotoRequestDto } from './dto/create-photo-request.dto.js';
 import { ListPhotosQueryDto } from './dto/list-photos-query.dto.js';
@@ -44,10 +46,18 @@ export class PhotosController {
     return this.photosService.create(dto, file, user);
   }
 
-  /** Стрічка світлин: від нових до старих, з пагінацією. Публічний маршрут. */
+  /**
+   * Стрічка світлин з пагінацією, пошуком і фільтрами — публічний маршрут.
+   * Авторизація необовʼязкова: `author` фільтр вимагає moderator/admin,
+   * тому анонімний запит з цим параметром отримує 403.
+   */
   @Get()
-  findAll(@Query() query: ListPhotosQueryDto): Promise<PhotosListResponse> {
-    return this.photosService.findAll(query);
+  @UseGuards(OptionalJwtAuthGuard)
+  findAll(
+    @Query() query: ListPhotosQueryDto,
+    @OptionalCurrentUser() actor?: User,
+  ): Promise<PhotosListResponse> {
+    return this.photosService.findAll(query, undefined, actor);
   }
 
   /** Світлина з тегами та автором. Публічний маршрут. */

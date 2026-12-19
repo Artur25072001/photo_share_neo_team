@@ -118,6 +118,45 @@ describe.skipIf(!process.env.DATABASE_URL)('Auth (e2e)', () => {
       .set('Cookie', `${AUTH_COOKIE_NAME}=not-a-jwt`)
       .expect(401));
 
+  it('logout відкликає токен, очищає cookie; повторний вхід видає новий токен', async () => {
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: credentials.email, password: credentials.password })
+      .expect(200);
+    const setCookie = loginRes.headers['set-cookie'] as string[];
+    const freshCookie = setCookie
+      .find((value: string) => value.startsWith(`${AUTH_COOKIE_NAME}=`))!
+      .split(';')[0];
+
+    const logoutRes = await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', freshCookie)
+      .expect(204);
+    const clearedCookie = (logoutRes.headers['set-cookie'] as string[]).find(
+      (value: string) => value.startsWith(`${AUTH_COOKIE_NAME}=`),
+    );
+    expect(clearedCookie).toBeDefined();
+
+    // старий токен у чорному списку — 401 навіть поки не прострочений
+    await request(app.getHttpServer())
+      .get('/api/users/me')
+      .set('Cookie', freshCookie)
+      .expect(401);
+
+    // повторний вхід видає новий токен, який працює
+    const reLogin = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: credentials.email, password: credentials.password })
+      .expect(200);
+    const reLoginCookie = (reLogin.headers['set-cookie'] as string[])
+      .find((value: string) => value.startsWith(`${AUTH_COOKIE_NAME}=`))!
+      .split(';')[0];
+    await request(app.getHttpServer())
+      .get('/api/users/me')
+      .set('Cookie', reLoginCookie)
+      .expect(200);
+  });
+
   it('після бану раніше виданий токен не працює (401), вхід — 403', async () => {
     await dataSource
       .getRepository(User)

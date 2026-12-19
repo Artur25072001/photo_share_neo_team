@@ -14,6 +14,8 @@ export class PhotoResponseDto {
   urls: PhotoUrlsDto;
   tags: { id: string; name: string }[];
   author: { id: string; username: string; name: string };
+  rating: number;
+  ratingCount: number;
   createdAt: Date;
   updatedAt: Date;
 
@@ -30,6 +32,8 @@ export class PhotoResponseDto {
         username: photo.owner.username,
         name: photo.owner.name,
       },
+      rating: photo.ratingAvg ?? 0,
+      ratingCount: photo.ratingCount ?? 0,
       createdAt: photo.createdAt,
       updatedAt: photo.updatedAt,
     };
