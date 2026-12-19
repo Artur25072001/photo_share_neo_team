@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import logoLight from "../../assets/logo-light.png";
 
@@ -12,15 +12,22 @@ const gradientBtn =
   "bg-linear-to-r from-primary-start to-primary-end text-white transition hover:brightness-110 active:bg-pressed active:bg-none";
 
 export default function Header() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+
+  async function handleLogout() {
+    close();
+    await logout();
+    navigate("/");
+  }
   const profilePath = user ? `/profile/${user.username}` : "/auth?mode=login";
   const isStaff = user?.role === "admin" || user?.role === "moderator";
 
   const links = (
     <>
-      <NavLink to={user ? "/home" : "/"} end className={navClass} onClick={close}>
+      <NavLink to="/home" className={navClass} onClick={close}>
         Світлини
       </NavLink>
       <NavLink to={profilePath} className={navClass} onClick={close}>
@@ -75,23 +82,42 @@ export default function Header() {
               </svg>
             </Link>
 
-            <Link to="/settings" className="flex items-center gap-2 text-white">
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="h-9 w-9 rounded-md border border-white/30 object-cover" />
-              ) : (
-                <span className="flex h-9 w-9 items-center justify-center rounded-md border border-white/30 bg-primary-start text-sm font-semibold">
-                  {user.name.charAt(0).toUpperCase()}
-                </span>
-              )}
+            {/* Аватар та ім'я ведуть у профіль */}
+            <Link
+              to={`/profile/${user.username}`}
+              aria-label="Мій профіль"
+              className="flex items-center gap-2 text-white"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-md border border-white/30 bg-primary-start text-sm font-semibold">
+                {user.name.charAt(0).toUpperCase()}
+              </span>
               <span className="hidden text-xs sm:inline">{user.name}</span>
               <svg className="hidden sm:block" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="6 9 12 15 18 9" />
               </svg>
+            </Link>
+
+            {/* Шестерня веде в налаштування */}
+            <Link to="/settings" aria-label="Налаштування" className="text-white">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                 <circle cx="12" cy="12" r="3" />
               </svg>
             </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Вийти"
+              className="hidden items-center gap-1 text-sm text-white/85 hover:text-white md:flex"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              Вийти
+            </button>
           </div>
         ) : (
           <div className="flex overflow-hidden rounded-lg shadow-md">
@@ -111,6 +137,20 @@ export default function Header() {
       {open && (
         <nav className="flex flex-col items-start gap-3 border-t border-white/20 px-4 py-4 md:hidden">
           {links}
+          {user && (
+            <>
+              <NavLink to="/settings" className={navClass} onClick={close}>
+                Налаштування
+              </NavLink>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="border-b border-transparent px-3 py-1 text-left font-heading text-sm text-white/85 hover:text-white"
+              >
+                Вийти
+              </button>
+            </>
+          )}
           {!user && (
             <NavLink to="/auth?mode=register" className={navClass} onClick={close}>
               Зареєструватися

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router-dom";
 import Layout from "../components/layout/Layout";
 import ProtectedRoute from "../components/common/ProtectedRoute";
+import RoleRoute from "../components/common/RoleRoute";
 import WelcomePage from "../pages/WelcomePage";
 import AuthPage from "../pages/AuthPage";
 import HomePage from "../pages/HomePage";
@@ -29,7 +30,11 @@ export const router = createBrowserRouter([
           { path: "/upload", element: <UploadPage /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/search", element: <SearchPage /> },
-          { path: "/admin", element: <AdminPage /> },
+          {
+            // сторінка лише для модераторів і адміністраторів
+            element: <RoleRoute roles={["moderator", "admin"]} />,
+            children: [{ path: "/admin", element: <AdminPage /> }],
+          },
         ],
       },
       { path: "*", element: <NotFoundPage /> },

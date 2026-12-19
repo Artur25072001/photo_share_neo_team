@@ -7,19 +7,16 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "../api/client";
+import type { User } from "../api/types";
 
-export interface User {
-  id: number | string;
-  name: string;
-  username: string;
+export type { User };
+
+export interface LoginCredentials {
   email: string;
-  role: "user" | "moderator" | "admin";
-  avatarUrl?: string;
+  password: string;
 }
 
-export type LoginCredentials = Record<string, string>;
-
-interface RegisterData {
+export interface RegisterData {
   name: string;
   username: string;
   email: string;
@@ -31,15 +28,19 @@ interface AuthContextValue {
   loading: boolean;
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
+  logout: () => Promise<void>;
+  updateUser: (user: User) => void;
 }
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
 const mockUser: User = {
-  id: 1,
+  id: "u-ivanka",
   name: "Іванка",
   username: "ivanka",
   email: "ivanka@example.com",
   role: "user",
+  isActive: true,
+  createdAt: "2025-03-03T10:00:00.000Z",
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,18 +67,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(mockUser);
       return;
     }
-    await api.post("/auth/login", credentials);
-    setUser(await api.get<User>("/users/me"));
+    // POST /auth/login ставить httpOnly-cookie і повертає користувача
+    setUser(await api.post<User>("/auth/login", credentials));
   }
 
-  // Після реєстрації користувача не логінимо: він переходить на форму входу
   async function register(data: RegisterData) {
-    if (MOCK) return;
+    if (MOCK) {
+      setUser(mockUser);
+      return;
+    }
+    // Реєстрація cookie не ставить, тому після неї входимо автоматично
     await api.post("/auth/register", data);
+    await login({ email: data.email, password: data.password });
+  }
+
+  async function logout() {
+    if (!MOCK) {
+      try {
+        // Ендпоінта виходу в бекенді поки немає (MVP2), помилку ігноруємо
+        await api.post("/auth/logout");
+      } catch {
+        // ігноруємо
+      }
+    }
+    setUser(null);
+  }
+
+  function updateUser(next: User) {
+    setUser(next);
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
