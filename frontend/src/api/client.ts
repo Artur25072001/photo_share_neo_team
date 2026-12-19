@@ -25,6 +25,12 @@ const KNOWN_MESSAGES: Record<string, string> = {
   "Only the author can edit this comment": "Редагувати коментар може лише його автор",
   "Forbidden resource": "Недостатньо прав для цієї дії",
   "Insufficient role": "Недостатньо прав для цієї дії",
+  "Cannot rate own photo": "Не можна оцінювати власну світлину",
+  "You have already rated this photo": "Ви вже оцінили цю світлину",
+  "Rating not found": "Оцінку не знайдено",
+  "Author not found": "Автора не знайдено",
+  "Author filter is available only to moderator and admin":
+    "Фільтр за автором доступний лише модератору й адміністратору",
   "Admin cannot change own status": "Адміністратор не може змінити власний статус",
 };
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import logoLight from "../../assets/logo-light.png";
 
@@ -12,9 +12,16 @@ const gradientBtn =
   "bg-linear-to-r from-primary-start to-primary-end text-white transition hover:brightness-110 active:bg-pressed active:bg-none";
 
 export default function Header() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+
+  async function handleLogout() {
+    close();
+    await logout();
+    navigate("/");
+  }
   const profilePath = user ? `/profile/${user.username}` : "/auth?mode=login";
   const isStaff = user?.role === "admin" || user?.role === "moderator";
 
@@ -97,6 +104,20 @@ export default function Header() {
                 <circle cx="12" cy="12" r="3" />
               </svg>
             </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Вийти"
+              className="hidden items-center gap-1 text-sm text-white/85 hover:text-white md:flex"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              Вийти
+            </button>
           </div>
         ) : (
           <div className="flex overflow-hidden rounded-lg shadow-md">
@@ -116,6 +137,20 @@ export default function Header() {
       {open && (
         <nav className="flex flex-col items-start gap-3 border-t border-white/20 px-4 py-4 md:hidden">
           {links}
+          {user && (
+            <>
+              <NavLink to="/settings" className={navClass} onClick={close}>
+                Налаштування
+              </NavLink>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="border-b border-transparent px-3 py-1 text-left font-heading text-sm text-white/85 hover:text-white"
+              >
+                Вийти
+              </button>
+            </>
+          )}
           {!user && (
             <NavLink to="/auth?mode=register" className={navClass} onClick={close}>
               Зареєструватися

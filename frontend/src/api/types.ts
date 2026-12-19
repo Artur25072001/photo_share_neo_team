@@ -31,6 +31,8 @@ export interface Photo {
   urls: { thumb: string; card: string; full: string };
   tags: PhotoTag[];
   author: PersonRef;
+  rating: number;
+  ratingCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,3 +66,23 @@ export interface Comment {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface Rating {
+  id: string;
+  value: number;
+  author: PersonRef;
+  createdAt: string;
+}
+
+export type TransformationName = "thumb" | "card" | "full";
+
+export interface TransformedLink {
+  id: string;
+  transformation: string;
+  url: string;
+  qrCode: string; // data URL із зображенням QR-коду
+  createdAt: string;
+}
+
+export type PhotoSort = "date" | "rating";
+export type SortOrder = "asc" | "desc";

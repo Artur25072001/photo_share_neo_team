@@ -1,4 +1,4 @@
-import type { Photo, PersonRef } from "../api/types";
+import type { Photo, PersonRef, Rating } from "../api/types";
 
 // Тестові дані у такому ж форматі, як відповідає бекенд.
 // Використовуються лише коли в .env.local стоїть VITE_MOCK_AUTH=true.
@@ -47,7 +47,36 @@ export const mockPhotos: Photo[] = Array.from({ length: 27 }, (_, i) => {
     },
     tags: b.tags.map((name) => ({ id: `tag-${name}`, name })),
     author,
+    rating: 0,
+    ratingCount: 0,
     createdAt: created,
     updatedAt: created,
   };
+});
+
+export const mockRatings = new Map<string, Rating[]>();
+
+// Середній рейтинг і кількість оцінок рахуємо з оцінок, як це робить бекенд
+export function recalcRating(photo: Photo) {
+  const list = mockRatings.get(photo.id) ?? [];
+  photo.ratingCount = list.length;
+  photo.rating = list.length
+    ? Math.round((list.reduce((sum, r) => sum + r.value, 0) / list.length) * 10) / 10
+    : 0;
+}
+
+mockPhotos.forEach((photo, i) => {
+  const others = mockPeople.filter((p) => p.id !== photo.author.id);
+  const count = 2 + (i % 4);
+  const list: Rating[] = Array.from({ length: count }, (_, k) => {
+    const person = others[(i + k) % others.length];
+    return {
+      id: `rating-${i}-${k}`,
+      value: 3 + ((i + k) % 3),
+      author: person,
+      createdAt: photo.createdAt,
+    };
+  });
+  mockRatings.set(photo.id, list);
+  recalcRating(photo);
 });

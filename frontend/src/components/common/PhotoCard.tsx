@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Avatar from "./Avatar";
+import StarRating from "./StarRating";
 import Tag from "./Tag";
 import type { Photo } from "../../api/types";
 
@@ -64,6 +65,12 @@ export default function PhotoCard({ photo, footer }: PhotoCardProps) {
           <Tag key={tag.id}>{tag.name}</Tag>
         ))}
       </div>
+
+      {photo.ratingCount > 0 ? (
+        <StarRating value={photo.rating} count={photo.ratingCount} />
+      ) : (
+        <p className="text-xs text-navy/50">Оцінок поки немає</p>
+      )}
 
       <div className="flex justify-between text-xs text-navy/70">
         <span>Опубліковано</span>
