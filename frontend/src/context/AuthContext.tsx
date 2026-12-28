@@ -33,12 +33,19 @@ interface AuthContextValue {
 }
 
 const MOCK = import.meta.env.VITE_MOCK_AUTH === "true";
+// У режимі без бекенду роль можна змінити в .env.local: VITE_MOCK_ROLE=admin (або moderator)
+const mockRole: User["role"] =
+  import.meta.env.VITE_MOCK_ROLE === "admin"
+    ? "admin"
+    : import.meta.env.VITE_MOCK_ROLE === "moderator"
+      ? "moderator"
+      : "user";
 const mockUser: User = {
   id: "u-ivanka",
   name: "Іванка",
   username: "ivanka",
   email: "ivanka@example.com",
-  role: "user",
+  role: mockRole,
   isActive: true,
   createdAt: "2025-03-03T10:00:00.000Z",
 };

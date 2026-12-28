@@ -10,9 +10,21 @@ import ErrorMessage from "../components/ui/ErrorMessage";
 import { useAuth } from "../context/AuthContext";
 import { ApiError } from "../api/client";
 import { deletePhoto, fetchPhoto, updatePhoto } from "../api/photos";
+import { setUserActive } from "../api/users";
 import type { Photo } from "../api/types";
 
 const MAX_DESCRIPTION = 1000;
+
+const iconProps = {
+  width: 22,
+  height: 22,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.8,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+};
 
 function formatDateTime(iso: string) {
   return new Date(iso)
@@ -41,6 +53,8 @@ function PhotoView({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [linksOpen, setLinksOpen] = useState(false);
 
   // reloadKey змінюється, коли треба тихо оновити світлину (наприклад, після оцінки)
   useEffect(() => {
@@ -112,6 +126,20 @@ function PhotoView({ id }: { id: string }) {
     }
   }
 
+  async function handleBanAuthor() {
+    if (!photo) return;
+    if (!window.confirm(`Заблокувати користувача ${photo.author.name}?`)) return;
+
+    setActionError("");
+    setNotice("");
+    try {
+      await setUserActive(photo.author.id, false);
+      setNotice(`Користувача ${photo.author.name} заблоковано.`);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Не вдалося заблокувати користувача.");
+    }
+  }
+
   if (notFound) {
     return (
       <div className="mx-auto max-w-300 px-4 py-16 text-center md:px-8">
@@ -133,29 +161,31 @@ function PhotoView({ id }: { id: string }) {
     );
   }
 
-  const canManage = !!user && (user.id === photo.author.id || user.role === "admin");
+  const isAdmin = user?.role === "admin";
+  const canManage = !!user && (user.id === photo.author.id || isAdmin);
+  const canBanAuthor = isAdmin && user?.id !== photo.author.id;
 
   return (
     <div className="mx-auto max-w-300 px-4 pb-12 md:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy/20 py-4">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 font-heading text-lg font-semibold text-primary-start"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-          Назад
-        </button>
+      <div className="grid gap-x-12 lg:grid-cols-2">
+        <div className="flex items-center justify-between gap-3 border-b border-navy/20 py-4 lg:border-b-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-2 font-heading text-lg font-semibold text-primary-start"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            Назад
+          </button>
 
-        {canManage && !editing && (
-          <div className="flex items-center gap-5 text-sm">
+          {canManage && !editing && (
             <button
               type="button"
               onClick={startEdit}
-              className="flex items-center gap-2 text-primary-end hover:underline"
+              className="flex items-center gap-2 text-sm text-primary-end hover:underline"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 20h9" />
@@ -163,35 +193,16 @@ function PhotoView({ id }: { id: string }) {
               </svg>
               Редагувати Світлину
             </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="flex items-center gap-2 text-danger hover:underline disabled:opacity-50"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-              </svg>
-              {deleting ? "Видалення..." : "Видалити"}
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {actionError && (
-        <div className="mt-4">
-          <ErrorMessage message={actionError} />
-        </div>
-      )}
-
-      <div className="grid gap-8 py-6 lg:grid-cols-2 lg:gap-12">
-        <section className="flex flex-col gap-6">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+        <section className="flex flex-col gap-4">
           <img
             src={photo.urls.full}
             alt={photo.description ?? "Світлина"}
-            className="w-full rounded-lg object-cover"
+            className="aspect-square w-full rounded-lg object-cover"
           />
 
           <Link
@@ -202,6 +213,25 @@ function PhotoView({ id }: { id: string }) {
             <span className="font-heading font-semibold text-navy">{photo.author.name}</span>
             <span className="ml-auto text-xs text-navy/60">{formatDateTime(photo.createdAt)}</span>
           </Link>
+
+          {/* Як у макеті: ліворуч значок QR-коду, праворуч рейтинг */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setLinksOpen((open) => !open)}
+              aria-expanded={linksOpen}
+              className="flex items-center gap-2 text-sm text-primary-end hover:underline"
+            >
+              <svg {...iconProps} width={26} height={26}>
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" />
+              </svg>
+              Посилання та QR-код
+            </button>
+            <RatingBlock photo={photo} onChanged={() => setReloadKey((k) => k + 1)} />
+          </div>
 
           {editing ? (
             <div className="flex flex-col gap-2">
@@ -258,14 +288,60 @@ function PhotoView({ id }: { id: string }) {
             </div>
           )}
 
-          <RatingBlock photo={photo} onChanged={() => setReloadKey((k) => k + 1)} />
-          <LinksBlock photoId={photo.id} />
+          {linksOpen && <LinksBlock photoId={photo.id} />}
         </section>
 
         <section>
-          <h2 className="mb-6 font-heading text-2xl font-bold uppercase text-navy md:text-3xl">
-            Перегляд публікації
-          </h2>
+          <div className="mb-6 flex items-start justify-between gap-3">
+            <h2 className="font-heading text-2xl font-bold uppercase text-navy md:text-3xl">
+              Перегляд публікації
+            </h2>
+            <div className="flex shrink-0 items-center gap-3 pt-1">
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  aria-label="Видалити світлину"
+                  title="Видалити світлину"
+                  className="text-primary-end hover:text-danger disabled:opacity-50"
+                >
+                  <svg {...iconProps}>
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                    <path d="M10 11v6M14 11v6" />
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                  </svg>
+                </button>
+              )}
+              {canBanAuthor && (
+                <button
+                  type="button"
+                  onClick={handleBanAuthor}
+                  aria-label="Заблокувати автора світлини"
+                  title="Заблокувати автора світлини"
+                  className="text-danger hover:opacity-70"
+                >
+                  <svg {...iconProps}>
+                    <circle cx="12" cy="12" r="9" />
+                    <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {actionError && (
+            <div className="mb-4">
+              <ErrorMessage message={actionError} />
+            </div>
+          )}
+          {notice && (
+            <p role="status" className="mb-4 text-sm text-green-700">
+              {notice}
+            </p>
+          )}
+
           <Comments photoId={photo.id} />
         </section>
       </div>
