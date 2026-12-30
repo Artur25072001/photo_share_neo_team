@@ -44,3 +44,20 @@ export async function updateMyProfile(current: User, data: ProfileUpdate): Promi
   // PUT /users/me приймає лише name та username
   return api.put<User>("/users/me", data);
 }
+
+// Бан і розбан користувача: лише адміністратор (PATCH /users/:id/status)
+export async function setUserActive(id: string, isActive: boolean): Promise<User> {
+  if (MOCK) {
+    await wait(250);
+    return {
+      id,
+      name: "",
+      username: "",
+      email: "",
+      role: "user",
+      isActive,
+      createdAt: new Date().toISOString(),
+    };
+  }
+  return api.patch<User>(`/users/${encodeURIComponent(id)}/status`, { isActive });
+}

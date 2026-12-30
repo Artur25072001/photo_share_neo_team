@@ -7,6 +7,7 @@ import Button from "../ui/Button";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/client";
 import { addComment, deleteComment, fetchComments, updateComment } from "../../api/comments";
+import { setUserActive } from "../../api/users";
 import type { Comment } from "../../api/types";
 
 const MAX = 2000;
@@ -30,6 +31,7 @@ function errorText(err: unknown, fallback: string) {
 export default function Comments({ photoId }: { photoId: string }) {
   const { user } = useAuth();
   const isStaff = user?.role === "admin" || user?.role === "moderator";
+  const isAdmin = user?.role === "admin";
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +45,7 @@ export default function Comments({ photoId }: { photoId: string }) {
   const [editText, setEditText] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let ignore = false;
@@ -131,6 +134,18 @@ export default function Comments({ photoId }: { photoId: string }) {
     }
   }
 
+  async function handleBan(comment: Comment) {
+    if (!window.confirm(`Заблокувати користувача ${comment.author.name}?`)) return;
+    setActionError("");
+    setNotice("");
+    try {
+      await setUserActive(comment.author.id, false);
+      setNotice(`Користувача ${comment.author.name} заблоковано.`);
+    } catch (err) {
+      setActionError(errorText(err, "Не вдалося заблокувати користувача."));
+    }
+  }
+
   return (
     <div>
       <h2 className="mb-3 font-heading text-xl font-semibold text-primary-start">
@@ -171,6 +186,11 @@ export default function Comments({ photoId }: { photoId: string }) {
         <div className="mb-4">
           <ErrorMessage message={actionError} />
         </div>
+      )}
+      {notice && (
+        <p role="status" className="mb-4 text-sm text-green-700">
+          {notice}
+        </p>
       )}
       {loading && <Loader label="Завантаження коментарів..." />}
       {!loading && error && <ErrorMessage message={error} />}
@@ -269,6 +289,20 @@ export default function Comments({ photoId }: { photoId: string }) {
                             <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
                             <path d="M10 11v6M14 11v6" />
                             <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                          </svg>
+                        </button>
+                      )}
+                      {isAdmin && !isOwn && (
+                        <button
+                          type="button"
+                          aria-label="Заблокувати користувача"
+                          title="Заблокувати користувача"
+                          onClick={() => handleBan(c)}
+                          className="text-danger hover:opacity-70"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
                           </svg>
                         </button>
                       )}
